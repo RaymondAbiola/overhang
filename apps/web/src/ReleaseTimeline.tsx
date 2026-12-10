@@ -179,7 +179,7 @@ export default function ReleaseTimeline({
                           key={day.day}
                           x={`${2 + (day.day - start + 0.5) * step}%`}
                           y={Math.max(
-                            10 + index * 14,
+                            14 + index * 18,
                             140 - (day.usd / max) * 128 - 5,
                           )}
                           textAnchor="middle"

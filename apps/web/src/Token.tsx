@@ -507,7 +507,10 @@ export default function Token({ mint }: { mint: string }) {
         <CopyLink />
       </div>
       <Flags flags={token.flags} />
-      <section className="token-metrics" aria-label="Thirty-day market context">
+      <section
+        className={`token-metrics${!token.reliable || token.flags.length ? " token-metrics-flagged" : ""}`}
+        aria-label="Thirty-day market context"
+      >
         <article>
           <p className="eyebrow">Releasing in 30 days</p>
           <strong>
