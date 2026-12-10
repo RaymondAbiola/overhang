@@ -135,8 +135,10 @@ describe("placeboDays", () => {
     const tok = series(0, 600, () => 1);
     const days = placeboDays("A", tok, [300]);
     expect(days).toEqual(placeboDays("A", tok, [300]));
-    expect(days.length).toBe(STUDY.placeboPerToken);
-    for (const d of days) {
+    expect(days.length).toBeGreaterThan(0);
+    expect(days.length).toBeLessThanOrEqual(STUDY.placeboPerToken);
+    for (const [i, d] of days.entries()) {
+      if (i > 0) expect(d - days[i - 1]!).toBeGreaterThanOrEqual(STUDY.minGapDays);
       expect(Math.abs(d - 300)).toBeGreaterThanOrEqual(STUDY.minGapDays);
       expect(tok.has(d - STUDY.preDays) && tok.has(d + STUDY.postDays)).toBe(true);
     }

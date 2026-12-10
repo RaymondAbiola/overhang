@@ -29,7 +29,7 @@ export const STUDY = {
   // the token must have traded on most days before the event, with real volume
   minTradedPreDays: 20,
   minMedianPreVolumeUsd: 5_000,
-  placeboPerToken: 3,
+  placeboPerToken: 10,
   bootstrapSamples: 2_000,
 } as const;
 
@@ -182,8 +182,8 @@ export function medianGap(events: number[], placebo: number[], seed = 1): { gap:
   return { gap: median(events) - median(placebo), ci: [gaps[Math.floor(0.025 * gaps.length)]!, gaps[Math.floor(0.975 * gaps.length)]!] };
 }
 
-// Ordinary days for the same token: full window available, and well away from
-// any of its cliffs, so the placebo sees the token's normal drift.
+// Up to `count` ordinary days for the same token: full window available, well away
+// from any of its cliffs and from each other, so the placebo sees the token's normal drift.
 export function placeboDays(mint: string, token: Map<number, DayBar>, cliffDays: number[], count: number = STUDY.placeboPerToken): number[] {
   const days = [...token.keys()].sort((a, b) => a - b);
   const candidates = days.filter(
