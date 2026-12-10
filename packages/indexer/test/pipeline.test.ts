@@ -64,7 +64,7 @@ function fakeCoingecko(unpriced: string) {
           attributes: {
             address, name: `Token ${address.slice(0, 4)}`, symbol: address.slice(0, 4), decimals: 6,
             price_usd: address === unpriced ? null : "1", volume_usd: { h24: "500000" }, total_reserve_in_usd: "2000000",
-            fdv_usd: "100000000", market_cap_usd: null, total_supply: "1", normalized_total_supply: "1000000000000",
+            fdv_usd: "100000000", market_cap_usd: null, total_supply: "1", normalized_total_supply: "0.001",
             coingecko_coin_id: null, image_url: null, last_trade_timestamp: new Date(Number(NOW) * 1000).toISOString(),
           },
         })),
@@ -76,6 +76,13 @@ function fakeCoingecko(unpriced: string) {
       return new Response(JSON.stringify({ data: { id: "o", type: "ohlcv", attributes: { ohlcv_list: list } }, meta: {} }), JSON_HEADERS);
     }
     if (path.endsWith("/coins/markets")) return new Response("[]", JSON_HEADERS);
+    if (path.endsWith("/coins/solana/market_chart/range")) {
+      const from = Number(url.searchParams.get("from"));
+      const to = Number(url.searchParams.get("to"));
+      const prices: number[][] = [];
+      for (let t = Math.ceil(from / 86_400) * 86_400; t <= to; t += 86_400) prices.push([t * 1000, 100]);
+      return new Response(JSON.stringify({ prices, market_caps: [], total_volumes: [] }), JSON_HEADERS);
+    }
     throw new Error(`unexpected Coingecko call ${path}`);
   });
 }
@@ -135,5 +142,8 @@ describe("runPipeline on recorded mainnet accounts", () => {
     const skipped = Object.values(study.skipped).reduce((n, x) => n + x, 0);
     expect(study.events.length + skipped).toBe(study.candidates);
     expect(study.summary.events.full.n).toBe(study.events.length);
+    // the fake makes every cliff material and every price flat, so events are measured and move zero
+    expect(study.events.length).toBeGreaterThan(0);
+    for (const e of study.events) expect(e.full).toBeCloseTo(0, 12);
   });
 });

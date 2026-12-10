@@ -196,6 +196,39 @@ export class CoingeckoData {
     return ids;
   }
 
+  // The OHLCV endpoint returns at most about six months of daily candles per call
+  // whatever `limit` says (verified: 183 candles for KMNO, JUP and BONK), so walk
+  // backwards page by page until `from` is covered or the history runs out.
+  async dailyHistory(mint: string, from: number, to: number, maxPages = 8): Promise<Candle[]> {
+    const byT = new Map<number, Candle>();
+    let before = to;
+    for (let page = 0; page < maxPages; page++) {
+      const candles = await this.dailyCandles(mint, before);
+      if (candles.length === 0) break;
+      for (const c of candles) byT.set(c.t, c);
+      const oldest = candles[0]!.t;
+      if (oldest <= from || oldest - 1 >= before) break;
+      before = oldest - 1;
+    }
+    return [...byT.values()].sort((a, b) => a.t - b.t);
+  }
+
+  // Daily USD price of a Coingecko coin, aggregated across markets. Points come at
+  // 00:00 UTC, so the price at the midnight that starts day d+1 is used as day d's close.
+  async coinDailyCloses(coinId: string, from: number, to: number, ttlMs = 24 * 3_600_000): Promise<{ day: number; close: number }[]> {
+    const res = await this.cached(`coin-range:${coinId}:${from}:${to}`, ttlMs, () =>
+      this.client.coins.marketChart.getRange(coinId, { vs_currency: "usd", from: String(from), to: String(to), interval: "daily" }),
+    );
+    const out = new Map<number, number>();
+    for (const [ms, price] of res.prices ?? []) {
+      if (ms === undefined || price === undefined) continue;
+      const t = Math.floor(ms / 1000);
+      if (t % 86_400 !== 0) continue; // only the midnight points are closes
+      out.set(t / 86_400 - 1, price);
+    }
+    return [...out].map(([day, close]) => ({ day, close })).sort((a, b) => a.day - b.day);
+  }
+
   // Daily candles up to `before` (inclusive), oldest first. Candles from pools
   // that have since gone inactive are included, so dead tokens stay in the study.
   async dailyCandles(mint: string, before: number, limit = 1000, ttlMs = 7 * 24 * 3_600_000): Promise<Candle[]> {

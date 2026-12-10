@@ -6,7 +6,6 @@ import {
   EXCLUDED_CATEGORIES,
   JUPITER_LOCK_PROGRAM_ID,
   type Lock,
-  NATIVE_SOL_MINT,
   SECONDS_PER_DAY,
   SNAPSHOT_VERSION,
   STREAMFLOW_PROGRAM_ID,
@@ -253,7 +252,16 @@ async function runStudy(
   // last second of yesterday (UTC): only complete daily candles, and a request
   // that stays identical all day so the history cache actually gets reused
   const historyEnd = Number((now / D) * D) - 1;
-  const solBars = barsByDay(await cg.dailyCandles(NATIVE_SOL_MINT, historyEnd));
+  const firstDay = allCliffs.reduce((m, c) => Math.min(m, c.day), Number.POSITIVE_INFINITY);
+  // SOL from Coingecko's aggregated coin history: the on-chain token endpoint
+  // returns a single candle for wrapped SOL because its top pools are new
+  const solBars = new Map<number, DayBar>(
+    (await cg.coinDailyCloses("solana", (firstDay - STUDY.preDays - 2) * SECONDS_PER_DAY, historyEnd + 1)).map((p) => [
+      p.day,
+      { day: p.day, close: p.close, volumeUsd: 0 },
+    ]),
+  );
+  log(`study: SOL benchmark has ${solBars.size} daily closes`);
   const cliffDaysByMint = new Map<string, number[]>();
   for (const c of allCliffs) (cliffDaysByMint.get(c.mint) ?? cliffDaysByMint.set(c.mint, []).get(c.mint)!).push(c.day);
 
@@ -279,8 +287,11 @@ async function runStudy(
     if (separate.length === 0) return { rows, plac, skips };
 
     let bars: Map<number, DayBar>;
+    // only the span these events need: a month before the first to two weeks after the last
+    const from = (separate[0]!.day - STUDY.preDays - 1) * SECONDS_PER_DAY;
+    const to = Math.min(historyEnd, (separate.at(-1)!.day + STUDY.postDays + 1) * SECONDS_PER_DAY - 1);
     try {
-      bars = barsByDay(await cg.dailyCandles(mint, historyEnd));
+      bars = barsByDay(await cg.dailyHistory(mint, from, to));
     } catch (err) {
       // one token's history failing after retries is reported, not fatal
       log(`study: history failed for ${mint}: ${err instanceof Error ? err.message.slice(0, 120) : String(err)}`);

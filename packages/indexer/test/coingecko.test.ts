@@ -65,6 +65,36 @@ describe("CoingeckoData", () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 
+  it("pages history backwards until the requested start is covered", async () => {
+    const D = 86_400;
+    // the fake serves 10 days per call ending at `before`, the way the real API caps each call
+    const f = vi.fn<typeof fetch>(async (input) => {
+      const before = Number(new URL(String(input)).searchParams.get("before_timestamp"));
+      const last = Math.floor(before / D) * D;
+      const list = Array.from({ length: 10 }, (_, i) => [last - i * D, 1, 1, 1, 1, 1]).filter(([t]) => t! >= 50 * D);
+      return json({ data: { id: "x", type: "ohlcv", attributes: { ohlcv_list: list } }, meta: {} });
+    });
+    const candles = await client(f).dailyHistory("M", 75 * D, 100 * D - 1);
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(candles[0]!.t).toBe(70 * D);
+    expect(candles.at(-1)!.t).toBe(99 * D);
+    expect(new Set(candles.map((c) => c.t)).size).toBe(candles.length);
+  });
+
+  it("stops paging when the history runs out", async () => {
+    const f = vi.fn<typeof fetch>(async () => json({ data: { id: "x", type: "ohlcv", attributes: { ohlcv_list: [] } }, meta: {} }));
+    await expect(client(f).dailyHistory("M", 0, 1_000_000)).resolves.toEqual([]);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the midnight price that starts a day as the previous day's close", async () => {
+    const f = vi.fn<typeof fetch>(async () =>
+      json({ prices: [[86_400_000 * 10, 100], [86_400_000 * 11, 110], [86_400_000 * 11 + 3_600_000, 999]], market_caps: [], total_volumes: [] }),
+    );
+    const closes = await client(f).coinDailyCloses("solana", 0, 86_400 * 12);
+    expect(closes).toEqual([{ day: 9, close: 100 }, { day: 10, close: 110 }]);
+  });
+
   it("serves a repeat request from the disk cache without calling the API", async () => {
     const dir = mkdtempSync(join(tmpdir(), "overhang-cache-"));
     const f = vi.fn<typeof fetch>(async () => json({ data: [token("A", "1")] }));
