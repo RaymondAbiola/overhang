@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { CopyLink, useViewState, ViewLink } from "./ViewLink";
+import ShareImage from "./ShareImage";
+import { tokenShare } from "./share-data";
 import type { TokenDetail } from "@overhang/core";
 import { DataError, useData } from "./data";
 import PressureIndicator, { PressureKey } from "./PressureIndicator";
@@ -136,6 +138,7 @@ function ReleaseTakeaway({ detail }: { detail: TokenDetail }) {
         </p>
       )}
       <Attribution />
+      <ShareImage card={tokenShare(detail, summary)} />
     </aside>
   );
 }

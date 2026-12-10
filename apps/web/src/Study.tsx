@@ -1,5 +1,7 @@
 import type { StudyResult } from "@overhang/core";
 import { CopyLink } from "./ViewLink";
+import ShareImage from "./ShareImage";
+import { studyShare } from "./share-data";
 import { useData } from "./data";
 import {
   WINDOW_KEYS,
@@ -17,6 +19,7 @@ import {
   ErrorState,
   Loading,
   SectionHeading,
+  useSummary,
 } from "./components";
 import {
   csv,
@@ -220,6 +223,7 @@ function Answer({
   study: StudyResult;
   lead: { key: WindowKey; clear: boolean };
 }) {
+  const summary = useSummary();
   const events = study.summary.events[lead.key];
   const placebo = study.summary.placebo[lead.key];
   const gap = study.summary.gap[lead.key];
@@ -283,6 +287,7 @@ function Answer({
         </button>
       </p>
       <Attribution />
+      <ShareImage card={studyShare(study, summary)} />
     </div>
   );
 }

@@ -548,6 +548,30 @@ strong {
 .copy-link-status:empty {
   display: none;
 }
+.share-image-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 18px;
+  font-size: 0.75rem;
+}
+.share-image-action .button {
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 0.75rem;
+}
+.share-image-action > span:empty {
+  display: none;
+}
+.opening-release .share-image-action .button {
+  color: #fff;
+  border-color: #a7b9ad;
+  background: transparent;
+}
+.opening-release .share-image-action .button:hover {
+  background: #174635;
+}
 .study-intro .copy-view-link {
   margin-top: 20px;
   justify-content: start;

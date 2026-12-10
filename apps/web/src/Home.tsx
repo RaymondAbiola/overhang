@@ -9,6 +9,8 @@ import { useData } from "./data";
 import PressureIndicator, { PressureKey } from "./PressureIndicator";
 import ReleaseTimeline from "./ReleaseTimeline";
 import { CopyLink, useViewState, ViewLink } from "./ViewLink";
+import ShareImage from "./ShareImage";
+import { cliffShare } from "./share-data";
 import { dailyReleases, largestReleaseDays } from "./timeline-data";
 import { heavyReason } from "./pressure-data";
 import {
@@ -125,6 +127,7 @@ function OpeningRelease({
   error: Error | null;
   retry: () => void;
 }) {
+  const summary = useSummary();
   const detail = useData<TokenDetail>(
     cliff ? `token/${cliff.token.mint}.json` : null,
   );
@@ -205,6 +208,7 @@ function OpeningRelease({
               View token <Arrow />
             </ViewLink>
           </div>
+          <ShareImage card={cliffShare(cliff, summary)} />
         </>
       ) : (
         <div className="opening-release-state">
