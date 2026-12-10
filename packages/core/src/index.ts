@@ -44,3 +44,21 @@ export {
   type Pressure,
   type TokenMetrics,
 } from "./metrics.ts";
+export {
+  STUDY,
+  asPercent,
+  cliffEvents,
+  dropOverlapping,
+  median,
+  medianGap,
+  mulberry32,
+  placeboDays,
+  seedFrom,
+  summarize,
+  windowReturns,
+  type CliffEvent,
+  type DayBar,
+  type Skip,
+  type Summary,
+  type WindowReturns,
+} from "./study.ts";

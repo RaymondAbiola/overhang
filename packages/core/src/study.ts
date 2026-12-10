@@ -1,0 +1,189 @@
+import type { Lock } from "./schedule.ts";
+import { SECONDS_PER_DAY } from "./time.ts";
+
+// Event study: how a token moved, against SOL, around past cliff unlocks read
+// from chain, compared with the same tokens on ordinary days.
+
+export interface CliffEvent {
+  mint: string;
+  // UTC day of the cliff
+  day: number;
+  // raw units released by cliffs that day
+  amount: bigint;
+  locks: number;
+}
+
+export interface DayBar {
+  day: number;
+  close: number;
+  volumeUsd: number;
+}
+
+export const STUDY = {
+  // a cliff counts when it releases at least this share of its lock at once
+  minCliffShare: 0.1,
+  preDays: 30,
+  postDays: 14,
+  // events closer together than this on the same token overlap; the first is kept
+  minGapDays: 45,
+  // the token must have traded on most days before the event, with real volume
+  minTradedPreDays: 20,
+  minMedianPreVolumeUsd: 5_000,
+  placeboPerToken: 3,
+  bootstrapSamples: 2_000,
+} as const;
+
+export function cliffEvents(locks: Lock[], beforeUnix: bigint): CliffEvent[] {
+  const byKey = new Map<string, CliffEvent>();
+  const D = BigInt(SECONDS_PER_DAY);
+  for (const l of locks) {
+    if (l.cliffAmount <= 0n || l.total <= 0n || l.cliffTime <= 0n || l.cliffTime >= beforeUnix) continue;
+    // tenths, in integers, to avoid floating point on raw amounts
+    if (l.cliffAmount * 10n < l.total * BigInt(Math.round(STUDY.minCliffShare * 10))) continue;
+    const day = Number(l.cliffTime / D);
+    const key = `${l.mint}:${day}`;
+    const e = byKey.get(key) ?? { mint: l.mint, day, amount: 0n, locks: 0 };
+    e.amount += l.cliffAmount;
+    e.locks += 1;
+    byKey.set(key, e);
+  }
+  return [...byKey.values()].sort((a, b) => (a.mint === b.mint ? a.day - b.day : a.mint < b.mint ? -1 : 1));
+}
+
+// Keeps the first event of any run of events closer than minGapDays on one token.
+export function dropOverlapping(events: CliffEvent[], gap: number = STUDY.minGapDays): CliffEvent[] {
+  const out: CliffEvent[] = [];
+  const last = new Map<string, number>();
+  for (const e of [...events].sort((a, b) => a.day - b.day)) {
+    const prev = last.get(e.mint);
+    if (prev !== undefined && e.day - prev < gap) continue;
+    out.push(e);
+    last.set(e.mint, e.day);
+  }
+  return out;
+}
+
+export interface WindowReturns {
+  // log returns of the token minus log returns of SOL over the same days
+  pre: number; // close(day-30) -> close(day-1)
+  post: number; // close(day-1) -> close(day+14)
+  full: number; // close(day-30) -> close(day+14)
+  medianPreVolumeUsd: number;
+  priceBefore: number;
+}
+
+export type Skip = "missing_prices" | "thin_trading";
+
+export function windowReturns(day: number, token: Map<number, DayBar>, sol: Map<number, DayBar>): WindowReturns | Skip {
+  const a = day - STUDY.preDays, b = day - 1, c = day + STUDY.postDays;
+  const ta = token.get(a), tb = token.get(b), tc = token.get(c);
+  const sa = sol.get(a), sb = sol.get(b), sc = sol.get(c);
+  if (!ta || !tb || !tc || !sa || !sb || !sc) return "missing_prices";
+  if ([ta, tb, tc, sa, sb, sc].some((x) => !(x.close > 0))) return "missing_prices";
+
+  const vols: number[] = [];
+  for (let d = a; d <= b; d++) {
+    const bar = token.get(d);
+    if (bar && bar.volumeUsd > 0) vols.push(bar.volumeUsd);
+  }
+  const medVol = median(vols.length ? vols : [0]);
+  if (vols.length < STUDY.minTradedPreDays || medVol < STUDY.minMedianPreVolumeUsd) return "thin_trading";
+
+  const lr = (x: number, y: number) => Math.log(y / x);
+  return {
+    pre: lr(ta.close, tb.close) - lr(sa.close, sb.close),
+    post: lr(tb.close, tc.close) - lr(sb.close, sc.close),
+    full: lr(ta.close, tc.close) - lr(sa.close, sc.close),
+    medianPreVolumeUsd: medVol,
+    priceBefore: tb.close,
+  };
+}
+
+export function median(xs: number[]): number {
+  if (xs.length === 0) return Number.NaN;
+  const s = [...xs].sort((x, y) => x - y);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+}
+
+// Small seeded PRNG so every published interval can be reproduced exactly.
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+export function seedFrom(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+export interface Summary {
+  n: number;
+  median: number;
+  mean: number;
+  shareNegative: number;
+  // 95% bootstrap interval of the median
+  ci: [number, number];
+}
+
+export function summarize(xs: number[], seed = 1): Summary {
+  if (xs.length === 0) return { n: 0, median: Number.NaN, mean: Number.NaN, shareNegative: Number.NaN, ci: [Number.NaN, Number.NaN] };
+  const rnd = mulberry32(seed);
+  const meds: number[] = [];
+  for (let i = 0; i < STUDY.bootstrapSamples; i++) {
+    const sample = xs.map(() => xs[Math.floor(rnd() * xs.length)]!);
+    meds.push(median(sample));
+  }
+  meds.sort((a, b) => a - b);
+  return {
+    n: xs.length,
+    median: median(xs),
+    mean: xs.reduce((s, x) => s + x, 0) / xs.length,
+    shareNegative: xs.filter((x) => x < 0).length / xs.length,
+    ci: [meds[Math.floor(0.025 * meds.length)]!, meds[Math.floor(0.975 * meds.length)]!],
+  };
+}
+
+// Difference of medians (events minus placebo) with a bootstrap interval that
+// resamples both groups, so "unlocks are worse than ordinary days" can be judged.
+export function medianGap(events: number[], placebo: number[], seed = 1): { gap: number; ci: [number, number] } {
+  if (!events.length || !placebo.length) return { gap: Number.NaN, ci: [Number.NaN, Number.NaN] };
+  const rnd = mulberry32(seed);
+  const gaps: number[] = [];
+  for (let i = 0; i < STUDY.bootstrapSamples; i++) {
+    const e = events.map(() => events[Math.floor(rnd() * events.length)]!);
+    const p = placebo.map(() => placebo[Math.floor(rnd() * placebo.length)]!);
+    gaps.push(median(e) - median(p));
+  }
+  gaps.sort((a, b) => a - b);
+  return { gap: median(events) - median(placebo), ci: [gaps[Math.floor(0.025 * gaps.length)]!, gaps[Math.floor(0.975 * gaps.length)]!] };
+}
+
+// Ordinary days for the same token: full window available, and well away from
+// any of its cliffs, so the placebo sees the token's normal drift.
+export function placeboDays(mint: string, token: Map<number, DayBar>, cliffDays: number[], count: number = STUDY.placeboPerToken): number[] {
+  const days = [...token.keys()].sort((a, b) => a - b);
+  const candidates = days.filter(
+    (d) =>
+      token.has(d - STUDY.preDays) && token.has(d - 1) && token.has(d + STUDY.postDays) &&
+      cliffDays.every((c) => Math.abs(c - d) >= STUDY.minGapDays),
+  );
+  const rnd = mulberry32(seedFrom(mint));
+  const picked: number[] = [];
+  const pool = [...candidates];
+  while (picked.length < count && pool.length) {
+    const i = Math.floor(rnd() * pool.length);
+    const d = pool.splice(i, 1)[0]!;
+    if (picked.every((p) => Math.abs(p - d) >= STUDY.minGapDays)) picked.push(d);
+  }
+  return picked.sort((a, b) => a - b);
+}
+
+export const asPercent = (logReturn: number) => Math.expm1(logReturn);

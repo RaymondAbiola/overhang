@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import type { Lock } from "../src/schedule.ts";
+import {
+  type DayBar,
+  STUDY,
+  cliffEvents,
+  dropOverlapping,
+  median,
+  medianGap,
+  placeboDays,
+  summarize,
+  windowReturns,
+} from "../src/study.ts";
+
+const D = 86_400n;
+const lock = (over: Partial<Lock>): Lock => ({
+  source: "streamflow", id: "l", mint: "A", recipient: "r", funder: "f",
+  total: 1_000n, cliffTime: 100n * D, cliffAmount: 500n, end: 200n * D, unlocked: () => 0n,
+  ...over,
+});
+
+// A synthetic price series: `price(day)` for every day in [from, to].
+function series(from: number, to: number, price: (d: number) => number, volume = 10_000): Map<number, DayBar> {
+  const m = new Map<number, DayBar>();
+  for (let d = from; d <= to; d++) m.set(d, { day: d, close: price(d), volumeUsd: volume });
+  return m;
+}
+
+describe("cliffEvents", () => {
+  it("groups cliffs by token and day and ignores small or future cliffs", () => {
+    const ev = cliffEvents(
+      [
+        lock({ id: "a", cliffAmount: 500n }),
+        lock({ id: "b", cliffAmount: 200n, total: 1_000n, cliffTime: 100n * D + 50n }),
+        lock({ id: "small", cliffAmount: 99n, total: 1_000n }),
+        lock({ id: "future", cliffTime: 900n * D }),
+        lock({ id: "other", mint: "B", cliffTime: 101n * D }),
+      ],
+      500n * D,
+    );
+    expect(ev).toEqual([
+      { mint: "A", day: 100, amount: 700n, locks: 2 },
+      { mint: "B", day: 101, amount: 500n, locks: 1 },
+    ]);
+  });
+});
+
+describe("dropOverlapping", () => {
+  it("keeps the first of events closer than the gap, per token", () => {
+    const ev = [100, 120, 146, 300].map((day) => ({ mint: "A", day, amount: 1n, locks: 1 }));
+    expect(dropOverlapping([...ev, { mint: "B", day: 110, amount: 1n, locks: 1 }]).map((e) => `${e.mint}${e.day}`)).toEqual([
+      "A100", "B110", "A146", "A300",
+    ]);
+  });
+});
+
+describe("windowReturns", () => {
+  const sol = series(0, 400, () => 100);
+
+  it("measures the token against SOL before and after the event", () => {
+    // token falls 10% across the 30 days before, then 20% after
+    const tok = series(0, 400, (d) => (d <= 170 ? 1 : d < 199 ? 1 : d <= 199 ? 0.9 : 0.72));
+    const r = windowReturns(200, tok, sol);
+    if (typeof r === "string") throw new Error(r);
+    expect(Math.expm1(r.pre)).toBeCloseTo(-0.1, 10);
+    expect(Math.expm1(r.post)).toBeCloseTo(-0.2, 10);
+    expect(Math.expm1(r.full)).toBeCloseTo(-0.28, 10);
+  });
+
+  it("nets out SOL's own move", () => {
+    const tok = series(0, 400, (d) => (d < 199 ? 1 : 1.1));
+    const solUp = series(0, 400, (d) => (d < 199 ? 100 : 110));
+    const r = windowReturns(200, tok, solUp);
+    if (typeof r === "string") throw new Error(r);
+    expect(r.pre).toBeCloseTo(0, 12);
+  });
+
+  it("skips windows with a missing price or a token that barely traded", () => {
+    const gap = series(0, 400, () => 1);
+    gap.delete(214);
+    expect(windowReturns(200, gap, sol)).toBe("missing_prices");
+    expect(windowReturns(200, series(0, 400, () => 1, 100), sol)).toBe("thin_trading");
+  });
+});
+
+describe("statistics", () => {
+  it("computes medians of odd and even samples", () => {
+    expect(median([3, 1, 2])).toBe(2);
+    expect(median([4, 1, 2, 3])).toBe(2.5);
+  });
+
+  it("gives a reproducible bootstrap interval around the median", () => {
+    const xs = Array.from({ length: 200 }, (_, i) => (i - 100) / 100);
+    const a = summarize(xs, 7);
+    expect(a).toEqual(summarize(xs, 7));
+    expect(a.ci[0]).toBeLessThanOrEqual(a.median);
+    expect(a.ci[1]).toBeGreaterThanOrEqual(a.median);
+    expect(a.n).toBe(200);
+    expect(a.shareNegative).toBe(0.5);
+  });
+
+  it("finds a clear gap between event and placebo medians", () => {
+    const events = Array.from({ length: 100 }, (_, i) => -0.2 + (i % 10) / 100);
+    const placebo = Array.from({ length: 100 }, (_, i) => (i % 10) / 100);
+    const g = medianGap(events, placebo, 3);
+    expect(g.gap).toBeCloseTo(-0.2, 10);
+    expect(g.ci[1]).toBeLessThan(0);
+  });
+});
+
+describe("placeboDays", () => {
+  it("picks days with a full window, far from any cliff, deterministically", () => {
+    const tok = series(0, 600, () => 1);
+    const days = placeboDays("A", tok, [300]);
+    expect(days).toEqual(placeboDays("A", tok, [300]));
+    expect(days.length).toBe(STUDY.placeboPerToken);
+    for (const d of days) {
+      expect(Math.abs(d - 300)).toBeGreaterThanOrEqual(STUDY.minGapDays);
+      expect(tok.has(d - STUDY.preDays) && tok.has(d + STUDY.postDays)).toBe(true);
+    }
+  });
+});
