@@ -1,0 +1,130 @@
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  JUPITER_LOCK_PROGRAM_ID,
+  STREAMFLOW_PROGRAM_ID,
+  type SearchEntry,
+  type SnapshotSummary,
+  type StudyResult,
+  type TokenDetail,
+  type TokenRow,
+  bytesToBase58,
+} from "@overhang/core";
+import bs58 from "bs58";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CoingeckoData } from "../src/coingecko.ts";
+import { runPipeline } from "../src/pipeline.ts";
+
+const load = (name: string) =>
+  JSON.parse(readFileSync(new URL(`../../core/test/fixtures/${name}`, import.meta.url), "utf8")) as {
+    recordedAtUnix?: number;
+    accounts: { id: string; data: string }[];
+  };
+const sf = load("streamflow-accounts.json");
+const jl = load("jupiter-lock-accounts.json");
+const NOW = BigInt(jl.recordedAtUnix!);
+
+// A fake RPC that serves the recorded mainnet accounts and applies memcmp
+// filters and data slices the way a real node does.
+function fakeRpc(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const { method, params } = JSON.parse(String(init!.body)) as { method: string; params: [string, { dataSlice: { offset: number; length: number }; filters: { memcmp: { offset: number; bytes: string } }[] }] };
+  if (method !== "getProgramAccounts") throw new Error(`unexpected ${method} to ${String(input)}`);
+  const [program, cfg] = params;
+  const source = program === STREAMFLOW_PROGRAM_ID ? sf : program === JUPITER_LOCK_PROGRAM_ID ? jl : null;
+  if (!source) throw new Error(`unknown program ${program}`);
+  const result = source.accounts
+    .map((a) => ({ id: a.id, data: Buffer.from(a.data, "base64") }))
+    .filter(({ data }) =>
+      cfg.filters.every((f) => {
+        const want = bs58.decode(f.memcmp.bytes);
+        return Buffer.from(data.subarray(f.memcmp.offset, f.memcmp.offset + want.length)).equals(Buffer.from(want));
+      }),
+    )
+    .map(({ id, data }) => ({
+      pubkey: id,
+      account: { data: [data.subarray(cfg.dataSlice.offset, cfg.dataSlice.offset + cfg.dataSlice.length).toString("base64"), "base64"] },
+    }));
+  return Promise.resolve(new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result })));
+}
+
+// Synthetic Coingecko: every token trades at $1 with healthy volume, except one
+// token left unpriced; history is flat so the study has prices to work with.
+const JSON_HEADERS = { headers: { "content-type": "application/json" } };
+
+function fakeCoingecko(unpriced: string) {
+  return vi.fn<typeof fetch>(async (input) => {
+    const url = new URL(String(input));
+    const path = decodeURIComponent(url.pathname);
+    if (path.includes("/tokens/multi/")) {
+      const addrs = path.split("/tokens/multi/")[1]!.split(",");
+      return new Response(JSON.stringify({
+        data: addrs.map((address) => ({
+          id: address, type: "token", relationships: {},
+          attributes: {
+            address, name: `Token ${address.slice(0, 4)}`, symbol: address.slice(0, 4), decimals: 6,
+            price_usd: address === unpriced ? null : "1", volume_usd: { h24: "500000" }, total_reserve_in_usd: "2000000",
+            fdv_usd: "100000000", market_cap_usd: null, total_supply: "1", normalized_total_supply: "1000000000000",
+            coingecko_coin_id: null, image_url: null, last_trade_timestamp: new Date(Number(NOW) * 1000).toISOString(),
+          },
+        })),
+      }), JSON_HEADERS);
+    }
+    if (path.includes("/ohlcv/day")) {
+      const before = Number(url.searchParams.get("before_timestamp"));
+      const list = Array.from({ length: 1000 }, (_, i) => [before - i * 86_400, 1, 1, 1, 1, 50_000]);
+      return new Response(JSON.stringify({ data: { id: "o", type: "ohlcv", attributes: { ohlcv_list: list } }, meta: {} }), JSON_HEADERS);
+    }
+    if (path.endsWith("/coins/markets")) return new Response("[]", JSON_HEADERS);
+    throw new Error(`unexpected Coingecko call ${path}`);
+  });
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("runPipeline on recorded mainnet accounts", () => {
+  it("writes a consistent snapshot", async () => {
+    vi.stubGlobal("fetch", vi.fn(fakeRpc));
+    const firstLiveMint = bytesToBase58(Buffer.from(jl.accounts[0]!.data, "base64").subarray(40, 72));
+    const cgFetch = fakeCoingecko(firstLiveMint);
+    const cg = new CoingeckoData({ apiKey: "k", tier: "pro", requestsPerMinute: 600_000, fetchImpl: cgFetch });
+    const out = mkdtempSync(join(tmpdir(), "overhang-snap-"));
+
+    const summary = await runPipeline({ rpcUrl: "http://rpc.test", cg, outDir: out, now: NOW });
+
+    const read = <T>(p: string) => JSON.parse(readFileSync(join(out, p), "utf8")) as T;
+    const written = read<SnapshotSummary>("summary.json");
+    expect(written).toEqual(summary);
+    expect(written.coingeckoCalls).toBe(cgFetch.mock.calls.length);
+
+    const tokens = read<TokenRow[]>("tokens.json");
+    const search = read<SearchEntry[]>("search.json");
+    expect(tokens.length).toBe(summary.coverage.tokensReliable);
+    expect(tokens.every((t) => t.reliable && t.flags.length === 0)).toBe(true);
+    // the unpriced token is counted but never listed
+    expect(search.some((s) => s.m === firstLiveMint)).toBe(false);
+    expect(summary.coverage.tokensPriced).toBe(search.length + 1);
+
+    // a detail file for every searchable token, and nothing else
+    const details = readdirSync(join(out, "token")).sort();
+    expect(details).toEqual(search.map((s) => `${s.m}.json`).sort());
+    const detail = read<TokenDetail>(`token/${tokens[0]!.mint}.json`);
+    expect(detail.locks.length).toBe(Math.min(detail.locksTotal, 250));
+    expect(detail.token.mint).toBe(tokens[0]!.mint);
+
+    // recipient shards are keyed by the first character of the wallet
+    for (const f of readdirSync(join(out, "recipients"))) {
+      const shard = read<Record<string, string[]>>(`recipients/${f}`);
+      for (const [wallet, mints] of Object.entries(shard)) {
+        expect(`${wallet[0]}.json`).toBe(f);
+        for (const m of mints) expect(existsSync(join(out, "token", `${m}.json`))).toBe(true);
+      }
+    }
+
+    // every candidate event is either measured or counted as skipped
+    const study = read<StudyResult>("study.json");
+    const skipped = Object.values(study.skipped).reduce((n, x) => n + x, 0);
+    expect(study.events.length + skipped).toBe(study.candidates);
+    expect(study.summary.events.full.n).toBe(study.events.length);
+  });
+});

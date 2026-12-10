@@ -2,6 +2,7 @@ import {
   JUPITER_LOCK_FILTERS,
   JUPITER_LOCK_PROGRAM_ID,
   JUPITER_LOCK_SLICE,
+  STREAMFLOW_CLOSED_FILTER,
   STREAMFLOW_OPEN_FILTER,
   STREAMFLOW_PROGRAM_ID,
   STREAMFLOW_SLICE,
@@ -18,6 +19,8 @@ import { type RpcOptions, getProgramAccounts } from "./rpc.ts";
 
 export interface ScanResult<T> {
   scanned: number;
+  // every decoded account the scan returned
+  all: T[];
   live: T[];
   skipped: { reason: string; count: number }[];
 }
@@ -43,6 +46,7 @@ export function filterStreamflow(streams: StreamflowStream[], now: bigint, scann
   }
   return {
     scanned,
+    all: streams,
     live,
     skipped: [
       { reason: "canceled", count: canceled },
@@ -50,6 +54,12 @@ export function filterStreamflow(streams: StreamflowStream[], now: bigint, scann
       { reason: "fully released", count: done },
     ],
   };
+}
+
+// Closed Streamflow streams: finished or cancelled. Only their past cliffs matter (for the study).
+export async function scanStreamflowClosed(url: string, opts?: RpcOptions): Promise<StreamflowStream[]> {
+  const accounts = await getProgramAccounts(url, STREAMFLOW_PROGRAM_ID, STREAMFLOW_SLICE, [STREAMFLOW_CLOSED_FILTER], opts);
+  return accounts.map((a) => decodeStreamflow(a.pubkey, a.data, STREAMFLOW_SLICE.offset));
 }
 
 // Uncancelled Jupiter Lock escrows with something left to release after `now`.
@@ -74,6 +84,7 @@ export function filterJupiterLock(escrows: VestingEscrow[], now: bigint, scanned
   }
   return {
     scanned,
+    all: escrows,
     live,
     skipped: [
       { reason: "canceled", count: canceled },

@@ -29,6 +29,8 @@ export const STREAMFLOW_SLICE = { offset: 17, length: 704 - 17 } as const;
 
 // memcmp filter for open streams: `closed` is a single 0 byte, which is "1" in base58.
 export const STREAMFLOW_OPEN_FILTER = { memcmp: { offset: OFF.closed, bytes: "1" } } as const;
+// and `closed` == 1, which is "2" in base58
+export const STREAMFLOW_CLOSED_FILTER = { memcmp: { offset: OFF.closed, bytes: "2" } } as const;
 
 export interface StreamflowStream {
   id: string;

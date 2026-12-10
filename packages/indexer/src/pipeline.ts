@@ -1,0 +1,347 @@
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  ATTRIBUTION,
+  DETAIL_LOCK_LIMIT,
+  EXCLUDED_CATEGORIES,
+  JUPITER_LOCK_PROGRAM_ID,
+  type Lock,
+  NATIVE_SOL_MINT,
+  SECONDS_PER_DAY,
+  SNAPSHOT_VERSION,
+  STREAMFLOW_PROGRAM_ID,
+  STUDY,
+  type DayBar,
+  type DayRow,
+  type EventRow,
+  type LockRow,
+  type MarketSnapshot,
+  type RecipientIndex,
+  type SearchEntry,
+  type SnapshotSummary,
+  type StudyResult,
+  type TokenDetail,
+  type TokenRow,
+  type TokenSchedule,
+  buildSchedules,
+  cliffEvents,
+  computeMetrics,
+  dropOverlapping,
+  isExcluded,
+  lockFromStreamflow,
+  lockFromVestingEscrow,
+  medianGap,
+  placeboDays,
+  seedFrom,
+  summarize,
+  windowReturns,
+} from "@overhang/core";
+import type { CoingeckoData, TokenMarket } from "./coingecko.ts";
+import { mapLimit } from "./pool.ts";
+import { scanJupiterLock, scanStreamflow, scanStreamflowClosed } from "./scan.ts";
+
+const D = BigInt(SECONDS_PER_DAY);
+const HORIZON_DAYS = 90;
+// study events smaller than this are noise, not supply hitting a market
+const MIN_EVENT_USD = 1_000;
+// and a cliff must release at least this share of total supply to count as material
+const MIN_EVENT_SUPPLY_SHARE = 0.01;
+const SIZE_BUCKETS = [
+  { label: "under 1 day of volume", minDays: 0, maxDays: 1 },
+  { label: "1 to 5 days of volume", minDays: 1, maxDays: 5 },
+  { label: "5 or more days of volume", minDays: 5, maxDays: null },
+] as const;
+
+export interface PipelineOptions {
+  rpcUrl: string;
+  cg: CoingeckoData;
+  outDir: string;
+  now?: bigint;
+  study?: boolean;
+  log?: (msg: string) => void;
+}
+
+const toMarket = (t: TokenMarket): MarketSnapshot => ({
+  symbol: t.symbol,
+  name: t.name,
+  decimals: t.decimals,
+  priceUsd: t.priceUsd,
+  volume24hUsd: t.volume24hUsd,
+  liquidityUsd: t.liquidityUsd,
+  fdvUsd: t.fdvUsd,
+  totalSupply: t.normalizedTotalSupply,
+  coingeckoCoinId: t.coingeckoCoinId,
+  lastTradeAt: t.lastTradeAt,
+});
+
+function ui(raw: bigint, decimals: number): number {
+  return Number(raw) / 10 ** decimals;
+}
+
+function dayRows(days: TokenSchedule["days"], decimals: number): DayRow[] {
+  return days.map((d) => ({ day: d.day, cliff: ui(d.cliff, decimals), linear: ui(d.linear, decimals), locks: d.locks }));
+}
+
+async function writeJson(path: string, value: unknown): Promise<void> {
+  await writeFile(path, JSON.stringify(value));
+}
+
+export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummary> {
+  const log = opts.log ?? (() => {});
+  const now = opts.now ?? BigInt(Math.floor(Date.now() / 1000));
+  const nowUnix = Number(now);
+  const { cg } = opts;
+
+  log("scanning Streamflow and Jupiter Lock");
+  const sf = await scanStreamflow(opts.rpcUrl, now);
+  const jl = await scanJupiterLock(opts.rpcUrl, now);
+  const liveLocks: Lock[] = [...sf.live.map(lockFromStreamflow), ...jl.live.map(lockFromVestingEscrow)];
+  log(`live locks: Streamflow ${sf.live.length}, Jupiter Lock ${jl.live.length}`);
+
+  const schedules = buildSchedules(liveLocks, now, HORIZON_DAYS);
+  const mints = schedules.filter((s) => s.stillLocked > 0n).map((s) => s.mint);
+  log(`tokens with locked supply: ${mints.length}; pricing them`);
+  const markets = await cg.tokenMarkets(mints);
+
+  const excludedIds = new Set<string>();
+  for (const c of EXCLUDED_CATEGORIES) for (const id of await cg.categoryCoinIds(c)) excludedIds.add(id);
+
+  const rows: TokenRow[] = [];
+  let excluded = 0;
+  for (const s of schedules) {
+    const t = markets.get(s.mint);
+    if (!t) continue;
+    if (isExcluded(s.mint, t.coingeckoCoinId, excludedIds)) {
+      excluded++;
+      continue;
+    }
+    const m = computeMetrics(s, toMarket(t), nowUnix);
+    rows.push({
+      mint: s.mint,
+      symbol: t.symbol,
+      name: t.name,
+      imageUrl: t.imageUrl,
+      priceUsd: t.priceUsd,
+      volume24hUsd: t.volume24hUsd,
+      liquidityUsd: t.liquidityUsd,
+      fdvUsd: t.fdvUsd,
+      coingeckoCoinId: t.coingeckoCoinId,
+      locks: s.locks,
+      recipients: s.recipients,
+      sources: s.sources,
+      stillLocked: ui(s.stillLocked, t.decimals),
+      next7d: ui(s.next7d, t.decimals),
+      next30d: ui(s.next30d, t.decimals),
+      next90d: ui(s.next90d, t.decimals),
+      ...m,
+      days: dayRows(s.days, t.decimals),
+    });
+  }
+  rows.sort((a, b) => Number(b.reliable) - Number(a.reliable) || (b.next30dUsd ?? -1) - (a.next30dUsd ?? -1));
+  const reliable = rows.filter((r) => r.reliable);
+  log(`listed ${rows.length} priced tokens (${reliable.length} reliable), excluded ${excluded}`);
+
+  // start from a clean output so tokens that dropped out leave no stale files
+  for (const sub of ["token", "recipients"]) await rm(join(opts.outDir, sub), { recursive: true, force: true });
+  await mkdir(join(opts.outDir, "token"), { recursive: true });
+
+  // per-token detail for every token with a price; tokens with no price at all
+  // only count towards coverage
+  const listed = new Map(rows.filter((r) => r.priceUsd !== null).map((r) => [r.mint, r]));
+  const locksByMint = new Map<string, Lock[]>();
+  for (const l of liveLocks) {
+    if (!listed.has(l.mint)) continue;
+    const list = locksByMint.get(l.mint);
+    if (list) list.push(l);
+    else locksByMint.set(l.mint, [l]);
+  }
+  const recipients = new Map<string, RecipientIndex>();
+  for (const [mint, locks] of locksByMint) {
+    const row = listed.get(mint)!;
+    const decimals = markets.get(mint)!.decimals;
+    const [year] = buildSchedules(locks, now, 365);
+    const lockRows: LockRow[] = locks
+      .map((l) => ({
+        source: l.source,
+        id: l.id,
+        recipient: l.recipient,
+        funder: l.funder,
+        total: ui(l.total, decimals),
+        remaining: ui(l.total - l.unlocked(now), decimals),
+        cliffTime: Number(l.cliffTime),
+        cliffAmount: ui(l.cliffAmount, decimals),
+        end: Number(l.end),
+      }))
+      .sort((a, b) => b.remaining - a.remaining);
+    const detail: TokenDetail = {
+      token: row,
+      locks: lockRows.slice(0, DETAIL_LOCK_LIMIT),
+      locksTotal: lockRows.length,
+      year: dayRows(year!.days, decimals),
+    };
+    await writeJson(join(opts.outDir, "token", `${mint}.json`), detail);
+    for (const l of locks) {
+      const shardKey = l.recipient[0]!;
+      const shard = recipients.get(shardKey) ?? recipients.set(shardKey, {}).get(shardKey)!;
+      const list = (shard[l.recipient] ??= []);
+      if (!list.includes(mint)) list.push(mint);
+    }
+  }
+
+  const in30 = reliable.filter((r) => (r.next30dUsd ?? 0) > 0);
+  const summary: SnapshotSummary = {
+    version: SNAPSHOT_VERSION,
+    generatedAt: new Date(nowUnix * 1000).toISOString(),
+    asOfUnix: nowUnix,
+    horizonDays: HORIZON_DAYS,
+    sources: {
+      streamflow: { program: STREAMFLOW_PROGRAM_ID, scanned: sf.scanned, live: sf.live.length, tokens: new Set(sf.live.map((s) => s.mint)).size },
+      jupiterLock: { program: JUPITER_LOCK_PROGRAM_ID, scanned: jl.scanned, live: jl.live.length, tokens: new Set(jl.live.map((e) => e.mint)).size },
+    },
+    coverage: { tokensWithLocks: mints.length, tokensPriced: rows.length + excluded, tokensExcluded: excluded, tokensReliable: reliable.length },
+    headline: {
+      unlock30dUsd: in30.reduce((n, r) => n + (r.next30dUsd ?? 0), 0),
+      tokensUnlocking30d: in30.length,
+      tokensHeavy: reliable.filter((r) => r.pressure === "heavy").length,
+      tokensNotable: reliable.filter((r) => r.pressure === "notable").length,
+    },
+    attribution: ATTRIBUTION,
+    coingeckoCalls: 0,
+  };
+
+  await writeJson(join(opts.outDir, "tokens.json"), reliable);
+  const search: SearchEntry[] = [...listed.values()].map((r) => ({
+    m: r.mint, s: r.symbol, n: r.name, r: r.reliable, v: r.reliable ? r.next30dUsd : null, p: r.pressure,
+  }));
+  await writeJson(join(opts.outDir, "search.json"), search);
+  await mkdir(join(opts.outDir, "recipients"), { recursive: true });
+  for (const [key, shard] of recipients) await writeJson(join(opts.outDir, "recipients", `${key}.json`), shard);
+
+  if (opts.study !== false) {
+    const closed = await scanStreamflowClosed(opts.rpcUrl);
+    // a stream cancelled before its cliff never released the cliff
+    const pastLocks: Lock[] = [
+      ...sf.all.filter((s) => s.canceledAt === 0n || s.canceledAt >= s.cliff).map(lockFromStreamflow),
+      ...closed.filter((s) => s.canceledAt === 0n || s.canceledAt >= s.cliff).map(lockFromStreamflow),
+      ...jl.all.map(lockFromVestingEscrow),
+    ];
+    const study = await runStudy(pastLocks, now, cg, excludedIds, log);
+    await writeJson(join(opts.outDir, "study.json"), study);
+  }
+
+  summary.coingeckoCalls = cg.calls;
+  await writeJson(join(opts.outDir, "summary.json"), summary);
+  log(`done: ${cg.calls} Coingecko calls, ${cg.cacheHits} served from cache`);
+  return summary;
+}
+
+async function runStudy(
+  locks: Lock[],
+  now: bigint,
+  cg: CoingeckoData,
+  excludedIds: ReadonlySet<string>,
+  log: (msg: string) => void,
+): Promise<StudyResult> {
+  // only events whose whole after-window has already happened
+  const allCliffs = cliffEvents(locks, now - BigInt(STUDY.postDays + 1) * D);
+  const events = dropOverlapping(allCliffs);
+  const eventMints = [...new Set(events.map((e) => e.mint))];
+  log(`study: ${allCliffs.length} cliff days, ${events.length} after removing overlaps, ${eventMints.length} tokens`);
+
+  const markets = await cg.tokenMarkets(eventMints, 24 * 3_600_000, true);
+  const skipped: Record<string, number> = { no_market: 0, excluded: 0, missing_prices: 0, thin_trading: 0, too_small: 0 };
+
+  const solBars = barsByDay(await cg.dailyCandles(NATIVE_SOL_MINT, Number(now)));
+  const cliffDaysByMint = new Map<string, number[]>();
+  for (const c of allCliffs) (cliffDaysByMint.get(c.mint) ?? cliffDaysByMint.set(c.mint, []).get(c.mint)!).push(c.day);
+
+  const out: EventRow[] = [];
+  const placebo: StudyResult["placebo"] = [];
+  const eventsByMint = new Map<string, typeof events>();
+  for (const e of events) (eventsByMint.get(e.mint) ?? eventsByMint.set(e.mint, []).get(e.mint)!).push(e);
+
+  let done = 0;
+  const perMint = await mapLimit([...eventsByMint], 8, async ([mint, evs]) => {
+    if (++done % 250 === 0) log(`study: ${done}/${eventsByMint.size} tokens`);
+    const rows: EventRow[] = [];
+    const plac: StudyResult["placebo"] = [];
+    const skips: Record<string, number> = {};
+    const skip = (k: string, n = 1) => (skips[k] = (skips[k] ?? 0) + n);
+    const t = markets.get(mint);
+    if (!t) return { rows, plac, skips: (skip("no_market", evs.length), skips) };
+    if (isExcluded(mint, t.coingeckoCoinId, excludedIds)) return { rows, plac, skips: (skip("excluded", evs.length), skips) };
+    const supply = t.normalizedTotalSupply;
+    const material = evs.filter((e) => supply !== null && supply > 0 && ui(e.amount, t.decimals) / supply >= MIN_EVENT_SUPPLY_SHARE);
+    skip("under_1pct_of_supply", evs.length - material.length);
+    if (material.length === 0) return { rows, plac, skips };
+
+    const bars = barsByDay(await cg.dailyCandles(mint, Number(now)));
+    for (const e of material) {
+      const r = windowReturns(e.day, bars, solBars);
+      if (typeof r === "string") {
+        skip(r);
+        continue;
+      }
+      const amount = ui(e.amount, t.decimals);
+      const valueUsd = amount * r.priceBefore;
+      if (valueUsd < MIN_EVENT_USD) {
+        skip("too_small");
+        continue;
+      }
+      rows.push({
+        mint, symbol: t.symbol, day: e.day, amount, valueUsd, daysOfVolume: valueUsd / r.medianPreVolumeUsd,
+        locks: e.locks, pre: r.pre, post: r.post, full: r.full,
+      });
+    }
+    if (rows.length > 0) {
+      for (const d of placeboDays(mint, bars, cliffDaysByMint.get(mint) ?? [])) {
+        const r = windowReturns(d, bars, solBars);
+        if (typeof r !== "string") plac.push({ mint, day: d, pre: r.pre, post: r.post, full: r.full });
+      }
+    }
+    return { rows, plac, skips };
+  });
+  for (const r of perMint) {
+    out.push(...r.rows);
+    placebo.push(...r.plac);
+    for (const [k, n] of Object.entries(r.skips)) skipped[k] = (skipped[k] ?? 0) + n;
+  }
+  placebo.sort((a, b) => (a.mint === b.mint ? a.day - b.day : a.mint < b.mint ? -1 : 1));
+
+  const pick = (k: "pre" | "post" | "full") => out.map((e) => e[k]);
+  const pickP = (k: "pre" | "post" | "full") => placebo.map((e) => e[k]);
+  const seed = seedFrom("overhang-study");
+  return {
+    generatedAt: new Date(Number(now) * 1000).toISOString(),
+    params: { ...STUDY, minEventUsd: MIN_EVENT_USD, minEventSupplyShare: MIN_EVENT_SUPPLY_SHARE },
+    candidates: events.length,
+    skipped,
+    events: out.sort((a, b) => b.day - a.day),
+    placebo,
+    summary: {
+      events: { pre: summarize(pick("pre"), seed), post: summarize(pick("post"), seed + 1), full: summarize(pick("full"), seed + 2) },
+      placebo: { pre: summarize(pickP("pre"), seed + 3), post: summarize(pickP("post"), seed + 4), full: summarize(pickP("full"), seed + 5) },
+      gap: {
+        pre: medianGap(pick("pre"), pickP("pre"), seed + 6),
+        post: medianGap(pick("post"), pickP("post"), seed + 7),
+        full: medianGap(pick("full"), pickP("full"), seed + 8),
+      },
+      bySize: SIZE_BUCKETS.map((b, i) => ({
+        ...b,
+        full: summarize(
+          out.filter((e) => e.daysOfVolume >= b.minDays && (b.maxDays === null || e.daysOfVolume < b.maxDays)).map((e) => e.full),
+          seed + 10 + i,
+        ),
+      })),
+    },
+  };
+}
+
+function barsByDay(candles: { t: number; close: number; volumeUsd: number }[]): Map<number, DayBar> {
+  const m = new Map<number, DayBar>();
+  for (const c of candles) {
+    const day = Math.floor(c.t / SECONDS_PER_DAY);
+    m.set(day, { day, close: c.close, volumeUsd: c.volumeUsd });
+  }
+  return m;
+}

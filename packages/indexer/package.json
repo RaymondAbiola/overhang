@@ -6,13 +6,15 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "scan": "tsx --env-file-if-exists=../../.env src/cli-scan.ts"
+    "scan": "tsx --env-file-if-exists=../../.env src/cli-scan.ts",
+    "build-snapshot": "tsx --env-file-if-exists=../../.env src/cli-build.ts"
   },
   "dependencies": {
     "@coingecko/coingecko-typescript": "9.1.0",
     "@overhang/core": "workspace:*"
   },
   "devDependencies": {
+    "bs58": "6.0.0",
     "tsx": "4.23.15"
   }
 }

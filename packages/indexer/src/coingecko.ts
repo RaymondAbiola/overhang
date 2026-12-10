@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import Coingecko from "@coingecko/coingecko-typescript";
+import { mapLimit } from "./pool.ts";
 
 const NETWORK = "solana";
 // tokens/multi accepts up to 30 addresses per call
@@ -22,6 +23,7 @@ export interface TokenMarket {
   // decimal-adjusted; Coingecko's FDV is price times this
   normalizedTotalSupply: number | null;
   coingeckoCoinId: string | null;
+  imageUrl: string | null;
   lastTradeAt: string | null;
 }
 
@@ -120,13 +122,22 @@ export class CoingeckoData {
     return load();
   }
 
-  async tokenMarkets(mints: string[], ttlMs = 30 * 60_000): Promise<Map<string, TokenMarket>> {
+  // includeInactive also returns tokens whose pools have all gone quiet, priced at
+  // their last swap; the study needs those so dead tokens are not silently dropped.
+  async tokenMarkets(mints: string[], ttlMs = 30 * 60_000, includeInactive = false): Promise<Map<string, TokenMarket>> {
     const out = new Map<string, TokenMarket>();
-    for (let i = 0; i < mints.length; i += MULTI_BATCH) {
-      const batch = mints.slice(i, i + MULTI_BATCH);
-      const res = await this.cached(`multi:${batch.join(",")}`, ttlMs, () =>
-        this.client.onchain.networks.tokens.multi.getAddresses(batch.join(","), { network: NETWORK }),
-      );
+    const batches: string[][] = [];
+    for (let i = 0; i < mints.length; i += MULTI_BATCH) batches.push(mints.slice(i, i + MULTI_BATCH));
+    const responses = await mapLimit(batches, 8, (batch) =>
+      this.cached(`multi:${includeInactive}:${batch.join(",")}`, ttlMs, () =>
+        this.client.onchain.networks.tokens.multi.getAddresses(batch.join(","), {
+          network: NETWORK,
+          ...(includeInactive ? { include_inactive_source: true } : {}),
+        }),
+      ),
+    );
+    for (const res of responses) {
+      if (!Array.isArray(res?.data)) throw new Error(`Coingecko tokens/multi returned an unexpected body: ${JSON.stringify(res).slice(0, 200)}`);
       for (const t of res.data) {
         const a = t.attributes;
         out.set(a.address, {
@@ -142,6 +153,7 @@ export class CoingeckoData {
           totalSupply: a.total_supply,
           normalizedTotalSupply: num(a.normalized_total_supply),
           coingeckoCoinId: a.coingecko_coin_id,
+          imageUrl: a.image_url,
           lastTradeAt: a.last_trade_timestamp ?? null,
         });
       }
