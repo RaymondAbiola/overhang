@@ -161,7 +161,7 @@ To rebuild a live snapshot you need a Coingecko API key (a Pro or Analyst key gi
 ```bash
 cp .env.example .env     # then fill in COINGECKO_API_KEY
 pnpm --filter @overhang/indexer build-snapshot              # over an hour cold, minutes once the history cache is warm
-pnpm --filter @overhang/indexer build-snapshot --no-study   # calendar only, about 10 minutes
+pnpm --filter @overhang/indexer build-snapshot --no-study   # calendar only, about 3 minutes from a fresh clone
 ```
 
 ## Tests
