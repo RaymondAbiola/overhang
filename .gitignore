@@ -6,3 +6,5 @@ dist/
 .data/
 *.log
 .DS_Store
+# empty placeholder some sandboxes create; never commit
+.aws

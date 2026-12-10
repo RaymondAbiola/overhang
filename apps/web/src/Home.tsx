@@ -1,5 +1,10 @@
 import { useMemo, useState } from "react";
-import type { SearchEntry, TokenRow } from "@overhang/core";
+import type {
+  Pressure,
+  SearchEntry,
+  TokenDetail,
+  TokenRow,
+} from "@overhang/core";
 import { useData } from "./data";
 import {
   Arrow,
@@ -22,8 +27,14 @@ import {
   timestamp,
   tokenHref,
 } from "./lib";
-
-const MIN_CLIFF_USD = 1_000;
+import {
+  MIN_CLIFF_USD,
+  cliffContext,
+  heaviestCliff,
+  isSelfLockedRelease,
+  upcomingCliffs,
+} from "./home-data";
+import type { UpcomingCliff } from "./home-data";
 
 type Horizon = 7 | 30 | 90;
 type Sort = "pressure" | "volume" | "liquidity" | "amount" | "usd";
@@ -109,11 +120,116 @@ function Search() {
 
 const shortMint = (mint: string) => `${mint.slice(0, 4)}…${mint.slice(-4)}`;
 
+function OpeningRelease({
+  cliff,
+  loading,
+  error,
+  retry,
+}: {
+  cliff: UpcomingCliff | undefined;
+  loading: boolean;
+  error: Error | null;
+  retry: () => void;
+}) {
+  const detail = useData<TokenDetail>(
+    cliff ? `token/${cliff.token.mint}.json` : null,
+  );
+  const context = cliff ? cliffContext(cliff) : null;
+  const selfLocked =
+    cliff && detail.data ? isSelfLockedRelease(cliff, detail.data) : false;
+  return (
+    <aside
+      className="opening-release"
+      aria-label="The heaviest cliff, next 30 days"
+    >
+      <div className="opening-release-heading">
+        <p className="eyebrow">The heaviest cliff, next 30 days</p>
+        <span>At least {money(MIN_CLIFF_USD)} · ranked by days of volume</span>
+      </div>
+      {loading ? (
+        <div className="opening-release-state" role="status">
+          <span className="sr-only">Loading the heaviest cliff</span>
+          <div className="skeleton" aria-hidden="true" />
+          <div className="skeleton" aria-hidden="true" />
+        </div>
+      ) : error ? (
+        <div className="opening-release-state" role="alert">
+          <p>We couldn’t load the heaviest cliff.</p>
+          <button className="text-button" onClick={retry}>
+            Try again <Arrow />
+          </button>
+        </div>
+      ) : cliff && context ? (
+        <>
+          <div className="opening-release-token">
+            <TokenIdentity token={cliff.token} />
+            <time
+              dateTime={new Date(cliff.day * DAY * 1000)
+                .toISOString()
+                .slice(0, 10)}
+            >
+              {date(cliff.day)} UTC
+            </time>
+          </div>
+          <dl className="opening-release-values">
+            <div className="opening-release-lead">
+              <dt>days of trading volume</dt>
+              <dd title={`${number(cliff.daysOfVolume, 1)} days`}>
+                {number(cliff.daysOfVolume)}
+              </dd>
+            </div>
+            {context.liquidityMultiple != null && (
+              <div className="opening-release-scale opening-release-liquidity">
+                <dt>the liquidity in its pools</dt>
+                <dd>{number(context.liquidityMultiple)}×</dd>
+              </div>
+            )}
+            {context.supplyShare != null && (
+              <div className="opening-release-scale opening-release-supply">
+                <dt>of total supply</dt>
+                <dd>{number(context.supplyShare * 100)}%</dd>
+              </div>
+            )}
+          </dl>
+          <p className="opening-release-price">
+            {money(cliff.usd)} at the snapshot price.
+          </p>
+          {context.exceedsLiquidity && (
+            <p className="opening-release-caveat">
+              Its pools hold {money(cliff.token.liquidityUsd)}, so a sale this
+              size could not happen at this price.
+            </p>
+          )}
+          {selfLocked && (
+            <p className="opening-release-self-locks">
+              Locked by the wallets that receive it.
+            </p>
+          )}
+          <div className="opening-release-footer">
+            <Attribution />
+            <a href={tokenHref(cliff.token.mint)}>
+              View token <Arrow />
+            </a>
+          </div>
+        </>
+      ) : (
+        <div className="opening-release-state">
+          <p>
+            No cliffs of {money(MIN_CLIFF_USD)} or more with usable trading
+            volume in the next 30 days.
+          </p>
+          <p>Gradual releases are listed in the table below.</p>
+        </div>
+      )}
+    </aside>
+  );
+}
+
 export default function Home() {
   const summary = useSummary();
   const resource = useData<TokenRow[]>("tokens.json");
   const [horizon, setHorizon] = useState<Horizon>(30);
-  const [pressure, setPressure] = useState("all");
+  const [pressure, setPressure] = useState<Pressure | "all">("all");
   const [sort, setSort] = useState<Sort>("usd");
   const [ascending, setAscending] = useState(false);
   const [limit, setLimit] = useState(15);
@@ -150,31 +266,12 @@ export default function Home() {
     [tokens, horizon, pressure, sort, ascending],
   );
   const cliffs = useMemo(
-    () =>
-      tokens
-        .filter(
-          (token) =>
-            pressure === "all" || metrics(token, horizon).pressure === pressure,
-        )
-        .flatMap((token) =>
-          token.days
-            .filter(
-              (day) =>
-                day.cliff > 0 &&
-                day.day >= start &&
-                day.day < start + horizon &&
-                // a $5 cliff is noise next to a $300K one; keep the calendar to releases that matter
-                day.cliff * (token.priceUsd ?? 0) >= MIN_CLIFF_USD,
-            )
-            .map((day) => ({ token, ...day })),
-        )
-        .sort(
-          (a, b) =>
-            a.day - b.day ||
-            b.cliff * (b.token.priceUsd ?? 0) -
-              a.cliff * (a.token.priceUsd ?? 0),
-        ),
+    () => upcomingCliffs(tokens, start, horizon, pressure),
     [tokens, start, horizon, pressure],
+  );
+  const openingCliff = useMemo(
+    () => heaviestCliff(tokens, start),
+    [tokens, start],
   );
   const sortBy = (key: Sort) => {
     setAscending(sort === key ? !ascending : false);
@@ -209,45 +306,30 @@ export default function Home() {
             to market.
           </h1>
           <p className="hero-deck">
-            In the next 30 days,{" "}
+            Next 30 days:{" "}
+            <strong>{money(summary.headline.unlock30dUsd)}</strong> scheduled
+            across{" "}
             <strong>
-              {number(summary.headline.tokensUnlocking30d)} Solana tokens
-            </strong>{" "}
-            release supply worth{" "}
-            <strong>{money(summary.headline.unlock30dUsd)}</strong> at today’s
-            prices.
+              {number(summary.headline.tokensUnlocking30d)} Solana tokens.
+            </strong>
+          </p>
+          <p className="hero-pressure">
+            <strong>{number(summary.headline.tokensHeavy)}</strong> tokens face{" "}
+            <a href="#/method">
+              heavy 30-day pressure <Arrow diagonal />
+            </a>
           </p>
           <p className="muted hero-note">
-            An unlock makes tokens available. It doesn’t mean they will be sold.
+            At snapshot prices. An unlock does not imply a sale.
           </p>
           <Attribution />
         </div>
-        <aside className="hero-aside">
-          <p className="eyebrow">The next 30 days</p>
-          <div className="hero-stat">
-            <strong>{number(summary.headline.tokensHeavy)}</strong>
-            <span>
-              tokens face heavy
-              <br />
-              unlock pressure
-            </span>
-          </div>
-          <p>
-            At least five days of trading volume, or half of their pool
-            liquidity.
-          </p>
-          <div className="aside-bottom">
-            <span>
-              Read from the contracts.
-              <br />
-              Put in market context.
-            </span>
-            <a href="#/method" aria-label="Read how Overhang works">
-              <Arrow />
-            </a>
-          </div>
-          <Attribution />
-        </aside>
+        <OpeningRelease
+          cliff={openingCliff}
+          loading={resource.loading}
+          error={resource.error}
+          retry={resource.retry}
+        />
       </section>
       <div className="dateline">
         <span>
@@ -286,7 +368,7 @@ export default function Home() {
               <select
                 value={pressure}
                 onChange={(event) => {
-                  setPressure(event.target.value);
+                  setPressure(event.target.value as Pressure | "all");
                   setLimit(15);
                   setCliffLimit(6);
                 }}
@@ -303,7 +385,9 @@ export default function Home() {
         <div className="calendar-layout">
           <section className="calendar-section">
             <SectionHeading eyebrow="The calendar" title="Upcoming cliffs">
-              <span className="quiet-label">One-time releases of $1,000 or more · UTC dates</span>
+              <span className="quiet-label">
+                One-time releases of $1,000 or more · UTC dates
+              </span>
             </SectionHeading>
             {resource.loading ? (
               <Loading />
@@ -328,9 +412,7 @@ export default function Home() {
                       </div>
                       <TokenIdentity token={row.token} />
                       <div className="cliff-value">
-                        <strong>
-                          {money(row.cliff * (row.token.priceUsd ?? 0))}
-                        </strong>
+                        <strong>{money(row.usd)}</strong>
                         <small>
                           {number(row.cliff)} {row.token.symbol}
                         </small>
