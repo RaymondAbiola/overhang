@@ -43,6 +43,13 @@ const D = BigInt(SECONDS_PER_DAY);
 const HORIZON_DAYS = 90;
 // study events smaller than this are noise, not supply hitting a market
 const MIN_EVENT_USD = 1_000;
+// Solana mainnet beta launched on 16 March 2020; some lock accounts carry cliff
+// times near 1970, which are data errors, not unlocks
+export const SOLANA_MAINNET_DAY = 18_337;
+
+export function benchmarkStartDay(cliffDays: number[]): number {
+  return Math.max(SOLANA_MAINNET_DAY, cliffDays.reduce((m, d) => Math.min(m, d), Number.POSITIVE_INFINITY));
+}
 // and a cliff must release at least this share of total supply to count as material
 const MIN_EVENT_SUPPLY_SHARE = 0.01;
 const SIZE_BUCKETS = [
@@ -252,7 +259,7 @@ async function runStudy(
   // last second of yesterday (UTC): only complete daily candles, and a request
   // that stays identical all day so the history cache actually gets reused
   const historyEnd = Number((now / D) * D) - 1;
-  const firstDay = allCliffs.reduce((m, c) => Math.min(m, c.day), Number.POSITIVE_INFINITY);
+  const firstDay = benchmarkStartDay(allCliffs.map((c) => c.day));
   // SOL from Coingecko's aggregated coin history: the on-chain token endpoint
   // returns a single candle for wrapped SOL because its top pools are new
   const solBars = new Map<number, DayBar>(
@@ -268,7 +275,14 @@ async function runStudy(
   const out: EventRow[] = [];
   const placebo: StudyResult["placebo"] = [];
   const eventsByMint = new Map<string, typeof allCliffs>();
-  for (const e of allCliffs) (eventsByMint.get(e.mint) ?? eventsByMint.set(e.mint, []).get(e.mint)!).push(e);
+  let beforeSolana = 0;
+  for (const e of allCliffs) {
+    if (e.day < SOLANA_MAINNET_DAY) {
+      beforeSolana++;
+      continue;
+    }
+    (eventsByMint.get(e.mint) ?? eventsByMint.set(e.mint, []).get(e.mint)!).push(e);
+  }
 
   let done = 0;
   const perMint = await mapLimit([...eventsByMint], 8, async ([mint, evs]) => {
@@ -322,6 +336,7 @@ async function runStudy(
     }
     return { rows, plac, skips };
   });
+  skipped.cliff_before_solana_mainnet = beforeSolana;
   for (const r of perMint) {
     out.push(...r.rows);
     placebo.push(...r.plac);

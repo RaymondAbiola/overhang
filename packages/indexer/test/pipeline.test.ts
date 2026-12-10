@@ -14,7 +14,7 @@ import {
 import bs58 from "bs58";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoingeckoData } from "../src/coingecko.ts";
-import { runPipeline } from "../src/pipeline.ts";
+import { SOLANA_MAINNET_DAY, benchmarkStartDay, runPipeline } from "../src/pipeline.ts";
 
 const load = (name: string) =>
   JSON.parse(readFileSync(new URL(`../../core/test/fixtures/${name}`, import.meta.url), "utf8")) as {
@@ -145,5 +145,12 @@ describe("runPipeline on recorded mainnet accounts", () => {
     // the fake makes every cliff material and every price flat, so events are measured and move zero
     expect(study.events.length).toBeGreaterThan(0);
     for (const e of study.events) expect(e.full).toBeCloseTo(0, 12);
+  });
+});
+
+describe("benchmarkStartDay", () => {
+  it("never reaches back before Solana mainnet, even for cliffs dated near 1970", () => {
+    expect(benchmarkStartDay([3, 20_000])).toBe(SOLANA_MAINNET_DAY);
+    expect(benchmarkStartDay([20_100, 20_000])).toBe(20_000);
   });
 });
