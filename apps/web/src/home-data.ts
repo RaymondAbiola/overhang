@@ -1,5 +1,6 @@
 import type { DayRow, Pressure, TokenDetail, TokenRow } from "@overhang/core";
-import { DAY, metrics } from "./lib";
+import { DAY, metrics, pressureOf } from "./lib";
+import { relativePressure, usableRatio } from "./pressure-data";
 
 export const MIN_CLIFF_USD = 1_000;
 
@@ -7,6 +8,80 @@ export interface UpcomingCliff extends DayRow {
   token: TokenRow;
   usd: number;
   daysOfVolume: number | null;
+}
+
+export type RankingSort =
+  "pressure" | "volume" | "liquidity" | "amount" | "usd" | "cliff";
+export const RANKING_PRESETS = [
+  { label: "Largest dollar release", sort: "usd", ascending: false },
+  { label: "Highest relative pressure", sort: "pressure", ascending: false },
+  { label: "Next cliff", sort: "cliff", ascending: true },
+] as const;
+
+export function rankedTokens(
+  tokens: TokenRow[],
+  start: number,
+  horizon: 7 | 30 | 90,
+  pressure: Pressure | "all" = "all",
+  sort: RankingSort = "usd",
+  ascending = false,
+) {
+  const nextCliffs = new Map<string, UpcomingCliff>();
+  for (const cliff of upcomingCliffs(tokens, start, horizon)) {
+    if (!nextCliffs.has(cliff.token.mint))
+      nextCliffs.set(cliff.token.mint, cliff);
+  }
+  return tokens
+    .filter(
+      (token) =>
+        token.reliable &&
+        token.flags.length === 0 &&
+        token.priceUsd != null &&
+        Number.isFinite(token.priceUsd) &&
+        token.priceUsd > 0,
+    )
+    .map((token) => {
+      const context = metrics(token, horizon);
+      const volume = usableRatio(context.volume) ? context.volume : null;
+      const liquidity = usableRatio(context.liquidity)
+        ? context.liquidity
+        : null;
+      return {
+        token,
+        ...context,
+        volume,
+        liquidity,
+        pressure: pressureOf(volume, liquidity),
+        score: relativePressure(volume, liquidity),
+        nextCliff: nextCliffs.get(token.mint) ?? null,
+      };
+    })
+    .filter(
+      (row) =>
+        Number.isFinite(row.amount) &&
+        row.amount > 0 &&
+        row.usd != null &&
+        Number.isFinite(row.usd) &&
+        row.usd >= 0 &&
+        (pressure === "all" || row.pressure === pressure),
+    )
+    .sort((a, b) => {
+      const value = (row: typeof a) =>
+        sort === "pressure"
+          ? row.score
+          : sort === "cliff"
+            ? (row.nextCliff?.day ?? null)
+            : row[sort];
+      const av = value(a),
+        bv = value(b);
+      if (av == null && bv != null) return 1;
+      if (bv == null && av != null) return -1;
+      return (
+        (av != null && bv != null ? (ascending ? 1 : -1) * (av - bv) : 0) ||
+        (b.usd ?? 0) - (a.usd ?? 0) ||
+        a.token.mint.localeCompare(b.token.mint)
+      );
+    });
 }
 
 export function upcomingCliffs(

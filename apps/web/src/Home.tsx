@@ -6,6 +6,8 @@ import type {
   TokenRow,
 } from "@overhang/core";
 import { useData } from "./data";
+import PressureIndicator, { PressureKey } from "./PressureIndicator";
+import { heavyReason } from "./pressure-data";
 import {
   Arrow,
   Attribution,
@@ -17,29 +19,19 @@ import {
   TokenIdentity,
   useSummary,
 } from "./components";
-import {
-  date,
-  DAY,
-  liquidityShare,
-  metrics,
-  money,
-  number,
-  ratio,
-  timestamp,
-  tokenHref,
-} from "./lib";
+import { date, DAY, money, number, ratio, timestamp, tokenHref } from "./lib";
 import {
   MIN_CLIFF_USD,
+  RANKING_PRESETS,
+  rankedTokens,
   cliffContext,
   heaviestCliff,
   isSelfLockedRelease,
   upcomingCliffs,
 } from "./home-data";
-import type { UpcomingCliff } from "./home-data";
+import type { RankingSort, UpcomingCliff } from "./home-data";
 
 type Horizon = 7 | 30 | 90;
-type Sort = "pressure" | "volume" | "liquidity" | "amount" | "usd";
-const weight = { heavy: 3, notable: 2, light: 1 };
 
 function Search() {
   const [query, setQuery] = useState("");
@@ -175,7 +167,7 @@ function OpeningRelease({
           <dl className="opening-release-values">
             <div className="opening-release-lead">
               <dt>days of trading volume</dt>
-              <dd title={`${number(cliff.daysOfVolume, 1)} days`}>
+              <dd title={`${ratio(cliff.daysOfVolume)} days`}>
                 {ratio(cliff.daysOfVolume)}
               </dd>
             </div>
@@ -231,7 +223,7 @@ export default function Home() {
   const resource = useData<TokenRow[]>("tokens.json");
   const [horizon, setHorizon] = useState<Horizon>(30);
   const [pressure, setPressure] = useState<Pressure | "all">("all");
-  const [sort, setSort] = useState<Sort>("usd");
+  const [sort, setSort] = useState<RankingSort>("usd");
   const [ascending, setAscending] = useState(false);
   const [limit, setLimit] = useState(15);
   const [cliffLimit, setCliffLimit] = useState(6);
@@ -241,30 +233,8 @@ export default function Home() {
     [resource.data],
   );
   const rows = useMemo(
-    () =>
-      tokens
-        .map((token) => ({ token, ...metrics(token, horizon) }))
-        .filter(
-          (row) =>
-            row.amount > 0 && (pressure === "all" || row.pressure === pressure),
-        )
-        .sort((a, b) => {
-          const key = (row: typeof a) =>
-            sort === "pressure"
-              ? weight[row.pressure ?? "light"]
-              : sort === "volume"
-                ? row.volume
-                : row[sort];
-          const av = key(a),
-            bv = key(b);
-          if (av == null) return bv == null ? 0 : 1;
-          if (bv == null) return -1;
-          return (
-            (ascending ? 1 : -1) * (av - bv) ||
-            a.token.name.localeCompare(b.token.name)
-          );
-        }),
-    [tokens, horizon, pressure, sort, ascending],
+    () => rankedTokens(tokens, start, horizon, pressure, sort, ascending),
+    [tokens, start, horizon, pressure, sort, ascending],
   );
   const cliffs = useMemo(
     () => upcomingCliffs(tokens, start, horizon, pressure),
@@ -274,11 +244,12 @@ export default function Home() {
     () => heaviestCliff(tokens, start),
     [tokens, start],
   );
-  const sortBy = (key: Sort) => {
+  const sortBy = (key: RankingSort) => {
     setAscending(sort === key ? !ascending : false);
     setSort(key);
+    setLimit(15);
   };
-  const heading = (label: string, key: Sort) => (
+  const heading = (label: string, key: RankingSort) => (
     <th
       scope="col"
       aria-sort={
@@ -497,6 +468,37 @@ export default function Home() {
           Scheduled supply, measured against the market that would absorb it.
           Only tokens with reliable market data are ranked.
         </p>
+        <PressureKey />
+        <div
+          className="ranking-presets"
+          role="group"
+          aria-label="Sort rankings"
+        >
+          {RANKING_PRESETS.map((preset) => (
+            <button
+              key={preset.sort}
+              aria-pressed={
+                sort === preset.sort && ascending === preset.ascending
+              }
+              onClick={() => {
+                setSort(preset.sort);
+                setAscending(preset.ascending);
+                setLimit(15);
+              }}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        <p className="ranking-order" role="status">
+          {sort === "pressure" && !ascending
+            ? "Pressure compares each metric with its heavy threshold, then ranks by the larger relative value."
+            : sort === "cliff" && ascending
+              ? `Earliest ${money(MIN_CLIFF_USD)}+ cliff in the selected ${horizon} days first. Tokens without one follow.`
+              : sort === "usd" && !ascending
+                ? `Total dollar releases in the selected ${horizon} days, largest first.`
+                : `Sorted by ${sort === "volume" ? "days of volume" : sort === "liquidity" ? "share of liquidity" : sort === "amount" ? "tokens released" : sort}, ${ascending ? "lowest" : "highest"} first.`}
+        </p>
         {resource.loading ? (
           <Loading />
         ) : resource.error ? (
@@ -511,8 +513,10 @@ export default function Home() {
             >
               <table className="market-table">
                 <caption className="sr-only">
-                  Token unlocks in the next {horizon} days, sorted by {sort}.
-                  Select a column heading to change the order.
+                  Token unlocks in the next {horizon} days, sorted by{" "}
+                  {sort === "cliff" ? "next qualifying cliff date" : sort},{" "}
+                  {ascending ? "ascending" : "descending"}. Select a preset or
+                  column heading to change the order.
                 </caption>
                 <thead>
                   <tr>
@@ -529,18 +533,42 @@ export default function Home() {
                     <tr key={row.token.mint}>
                       <td data-label="Token">
                         <TokenIdentity token={row.token} />
+                        <small className="ranking-next-cliff">
+                          {row.nextCliff ? (
+                            <>
+                              Next {money(MIN_CLIFF_USD)}+ cliff:{" "}
+                              <time
+                                dateTime={new Date(
+                                  row.nextCliff.day * DAY * 1000,
+                                )
+                                  .toISOString()
+                                  .slice(0, 10)}
+                              >
+                                {date(row.nextCliff.day)}
+                              </time>{" "}
+                              UTC
+                            </>
+                          ) : (
+                            <>No {money(MIN_CLIFF_USD)}+ cliff in this window</>
+                          )}
+                        </small>
                       </td>
                       <td data-label="Pressure">
                         <PressureBadge pressure={row.pressure} />
+                        {row.pressure === "heavy" && (
+                          <small className="pressure-reason">
+                            {heavyReason(row.volume, row.liquidity)}
+                          </small>
+                        )}
                       </td>
                       <td data-label="Days of volume">
-                        <span>
-                          {number(row.volume, 1)}
-                          <small className="cell-unit"> days</small>
-                        </span>
+                        <PressureIndicator metric="volume" value={row.volume} />
                       </td>
                       <td data-label="Share of liquidity">
-                        {liquidityShare(row.liquidity)}
+                        <PressureIndicator
+                          metric="liquidity"
+                          value={row.liquidity}
+                        />
                       </td>
                       <td
                         data-label="Tokens released"

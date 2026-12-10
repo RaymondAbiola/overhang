@@ -5,6 +5,7 @@ import {
   cliffContext,
   heaviestCliff,
   isSelfLockedRelease,
+  rankedTokens,
   upcomingCliffs,
 } from "./home-data";
 import type { UpcomingCliff } from "./home-data";
@@ -397,5 +398,151 @@ describe("the optional self-lock explanation", () => {
         detail(cliff, [lock("a", "a"), lock("b", "b")]),
       ),
     ).toBe(true);
+  });
+});
+
+describe("reliable token ranking presets", () => {
+  it("orders the selected horizon's dollar releases, with deterministic mint ties", () => {
+    const tokens = [
+      token("z", [], { next30dUsd: 2_000 }),
+      token("a", [], { next30dUsd: 2_000 }),
+      token("largest", [], { next30dUsd: 3_000, next7dUsd: 1_000 }),
+    ];
+    const original = structuredClone(tokens);
+    expect(rankedTokens(tokens, 100, 30).map((row) => row.token.mint)).toEqual([
+      "largest",
+      "a",
+      "z",
+    ]);
+    expect(rankedTokens(tokens, 100, 7).map((row) => row.usd)).toEqual([
+      1_000, 1_000, 1_000,
+    ]);
+    expect(
+      rankedTokens(tokens, 100, 30, "all", "usd", true)[0]?.token.mint,
+    ).toBe("a");
+    expect(tokens).toEqual(original);
+  });
+
+  it("orders relative pressure quantitatively within the same heavy class", () => {
+    const tokens = [
+      token("volume", [], {
+        next30dUsd: 10_000,
+        volume24hUsd: 1_000,
+        liquidityUsd: 100_000,
+      }),
+      token("liquidity", [], {
+        next30dUsd: 1_500,
+        volume24hUsd: 100_000,
+        liquidityUsd: 1_000,
+      }),
+      token("light", [], {
+        next30dUsd: 500,
+        volume24hUsd: 1_000,
+        liquidityUsd: 100_000,
+      }),
+    ];
+    const rows = rankedTokens(tokens, 100, 30, "all", "pressure");
+    expect(rows.map((row) => row.token.mint)).toEqual([
+      "liquidity",
+      "volume",
+      "light",
+    ]);
+    expect(rows.map((row) => row.score)).toEqual([3, 2, 0.1]);
+    expect(rows.map((row) => row.pressure)).toEqual([
+      "heavy",
+      "heavy",
+      "light",
+    ]);
+  });
+
+  it("uses earliest qualifying cliff dates and puts tokens without one last", () => {
+    const tokens = [
+      token("later", [day(110, 2_000)], { next30dUsd: 10_000 }),
+      token("earlier", [
+        day(99, 100_000),
+        day(100, 999),
+        day(105, 1_000),
+        day(106, 5_000),
+      ]),
+      token("no-cliff", [], { next30dUsd: 100_000 }),
+      token("outside-window", [day(130, 100_000)], { next30dUsd: 50_000 }),
+    ];
+    const rows = rankedTokens(tokens, 100, 30, "all", "cliff", true);
+    expect(rows.map((row) => row.token.mint)).toEqual([
+      "earlier",
+      "later",
+      "no-cliff",
+      "outside-window",
+    ]);
+    expect(rows[0]?.nextCliff?.day).toBe(105);
+    expect(rows[2]?.nextCliff).toBeNull();
+    expect(
+      rankedTokens(tokens, 100, 7, "all", "cliff", true)[0]?.token.mint,
+    ).toBe("earlier");
+  });
+
+  it("excludes unreliable, flagged, unpriced and zero-release tokens from every preset", () => {
+    const tokens = [
+      token("valid", [day(100, 1_000)]),
+      token("unreliable", [day(100, 1_000)], {
+        reliable: false,
+        next30dUsd: 1e9,
+      }),
+      token("flagged", [day(100, 1_000)], { flags: ["paper_price"] }),
+      token("missing-price", [], { priceUsd: null }),
+      token("invalid-price", [], { priceUsd: Number.NaN }),
+      token("no-release", [], { next30d: 0 }),
+      token("bad-value", [], { next30dUsd: Number.POSITIVE_INFINITY }),
+    ];
+    for (const sort of ["usd", "pressure", "cliff"] as const) {
+      expect(
+        rankedTokens(tokens, 100, 30, "all", sort, sort === "cliff").map(
+          (row) => row.token.mint,
+        ),
+      ).toEqual(["valid"]);
+    }
+  });
+
+  it("recomputes pressure and filters for the selected window, preserving the chosen sort", () => {
+    const tokens = [
+      token("seven-heavy", [], {
+        next7dUsd: 5_000,
+        next30dUsd: 500,
+        liquidityUsd: 100_000,
+      }),
+      token("thirty-heavy", [], {
+        next7dUsd: 100,
+        next30dUsd: 10_000,
+        liquidityUsd: 100_000,
+      }),
+    ];
+    expect(
+      rankedTokens(tokens, 100, 7, "heavy", "pressure").map(
+        (row) => row.token.mint,
+      ),
+    ).toEqual(["seven-heavy"]);
+    expect(
+      rankedTokens(tokens, 100, 30, "heavy", "pressure").map(
+        (row) => row.token.mint,
+      ),
+    ).toEqual(["thirty-heavy"]);
+    expect(rankedTokens([], 100, 30)).toEqual([]);
+  });
+
+  it("keeps unavailable ratios last for both sort directions and never labels them light", () => {
+    const tokens = [
+      token("missing", [], { volume24hUsd: 0, liquidityUsd: 0 }),
+      token("known", []),
+    ];
+    for (const ascending of [true, false]) {
+      const rows = rankedTokens(tokens, 100, 30, "all", "volume", ascending);
+      expect(rows.map((row) => row.token.mint)).toEqual(["known", "missing"]);
+      expect(rows[1]).toMatchObject({
+        volume: null,
+        liquidity: null,
+        pressure: null,
+        score: null,
+      });
+    }
   });
 });

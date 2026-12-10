@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { TokenDetail } from "@overhang/core";
 import { DataError, useData } from "./data";
+import PressureIndicator, { PressureKey } from "./PressureIndicator";
+import { heavyReason } from "./pressure-data";
 import {
   INITIAL_LOCK_ROWS,
   MIN_RELEASE_USD,
@@ -512,7 +514,16 @@ export default function Token({ mint }: { mint: string }) {
         <article>
           <p className="eyebrow">Days of volume</p>
           <strong>
-            <Value token={token}>{number(token.daysOfVolume30, 1)}</Value>
+            <Value token={token}>
+              {token.reliable && token.flags.length === 0 ? (
+                <PressureIndicator
+                  metric="volume"
+                  value={token.daysOfVolume30}
+                />
+              ) : (
+                ratio(token.daysOfVolume30)
+              )}
+            </Value>
           </strong>
           <p>
             The next 30 days of unlocks divided by one day of trading volume.
@@ -521,7 +532,16 @@ export default function Token({ mint }: { mint: string }) {
         <article>
           <p className="eyebrow">Share of liquidity</p>
           <strong>
-            <Value token={token}>{liquidityShare(token.liquidityShare30)}</Value>
+            <Value token={token}>
+              {token.reliable && token.flags.length === 0 ? (
+                <PressureIndicator
+                  metric="liquidity"
+                  value={token.liquidityShare30}
+                />
+              ) : (
+                liquidityShare(token.liquidityShare30)
+              )}
+            </Value>
           </strong>
           <p>The next 30 days of unlocks divided by all pool liquidity.</p>
         </article>
@@ -537,6 +557,14 @@ export default function Token({ mint }: { mint: string }) {
           </p>
         </article>
       </section>
+      {token.reliable &&
+        token.flags.length === 0 &&
+        heavyReason(token.daysOfVolume30, token.liquidityShare30) && (
+          <p className="token-pressure-reason">
+            {heavyReason(token.daysOfVolume30, token.liquidityShare30)}
+          </p>
+        )}
+      <PressureKey />
       <Attribution />
       <section className="section-spaced">
         <ReleaseTakeaway detail={detail} />

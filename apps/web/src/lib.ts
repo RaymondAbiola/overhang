@@ -105,13 +105,24 @@ export const date = (day: number, options?: Intl.DateTimeFormatOptions) =>
 export const timestamp = (unix: number) =>
   `${new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(new Date(unix * 1000))} UTC`;
 
+export const PRESSURE_THRESHOLDS = {
+  volume: { notable: 1, heavy: 5 },
+  liquidity: { notable: 0.1, heavy: 0.5 },
+} as const;
+
 export function pressureOf(
   days: number | null,
   liquidity: number | null,
 ): Pressure | null {
   if (days == null && liquidity == null) return null;
-  if ((days ?? 0) >= 5 || (liquidity ?? 0) >= 0.5) return "heavy";
-  if ((days ?? 0) >= 1 || (liquidity ?? 0) >= 0.1) return "notable";
+  if (
+    (days ?? 0) >= PRESSURE_THRESHOLDS.volume.heavy ||
+    (liquidity ?? 0) >= PRESSURE_THRESHOLDS.liquidity.heavy
+  ) return "heavy";
+  if (
+    (days ?? 0) >= PRESSURE_THRESHOLDS.volume.notable ||
+    (liquidity ?? 0) >= PRESSURE_THRESHOLDS.liquidity.notable
+  ) return "notable";
   return "light";
 }
 
