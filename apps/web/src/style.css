@@ -2502,3 +2502,8 @@ thead th button span {
     font-size: 0.75rem;
   }
 }
+
+.study-comparison .chart-group-label {
+  font-weight: 600;
+  fill: var(--ink, #1c1b19);
+}

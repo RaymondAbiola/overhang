@@ -9,6 +9,7 @@ import {
 } from "./components";
 import {
   csv,
+  date,
   download,
   logPercent,
   money,
@@ -25,110 +26,125 @@ const skipLabels: Record<string, string> = {
   too_small: "Unlock below the minimum dollar value",
   under_1pct_of_supply: "Unlock below the minimum share of supply",
   overlaps_earlier_event: "Too close to an earlier event",
+  cliff_before_solana_mainnet: "Cliff dated before Solana mainnet (a data error)",
+  history_error: "Price history request failed",
 };
 
+type WindowKey = "pre" | "post" | "full";
+
+const windowLabel = (key: WindowKey, params: StudyResult["params"]) =>
+  key === "pre"
+    ? `${params.preDays ?? 30} days before`
+    : key === "post"
+      ? `${params.postDays ?? 14} days after`
+      : "Whole window";
+
+const finite = (v: number | null | undefined): v is number =>
+  v != null && Number.isFinite(v);
+
 function Comparison({ study }: { study: StudyResult }) {
-  const rows = [
-    {
-      label: "Around unlocks",
-      summary: study.summary.events.full,
-      color: "#1f5b47",
-    },
-    {
-      label: "Ordinary days",
-      summary: study.summary.placebo.full,
-      color: "#8c8579",
-    },
-  ];
-  const values = rows
-    .flatMap((row) => [...row.summary.ci, row.summary.median])
-    .filter((v): v is number => v != null && Number.isFinite(v))
+  const keys: WindowKey[] = ["pre", "post", "full"];
+  const groups = keys.map((key) => ({
+    key,
+    label: windowLabel(key, study.params),
+    rows: [
+      { label: "Around unlocks", summary: study.summary.events[key], color: "#1f5b47" },
+      { label: "Ordinary days", summary: study.summary.placebo[key], color: "#8c8579" },
+    ],
+    gap: study.summary.gap[key],
+  }));
+  const values = groups
+    .flatMap((g) => g.rows.flatMap((r) => [...r.summary.ci, r.summary.median]))
+    .filter(finite)
     .map((v) => Math.expm1(v));
   const min = Math.min(0, ...values),
     max = Math.max(0, ...values);
-  const padding = Math.max((max - min) * 0.15, 0.01);
+  const padding = Math.max((max - min) * 0.1, 0.01);
   const left = min - padding,
     right = max + padding;
-  const x = (value: number) =>
-    220 + ((Math.expm1(value) - left) / (right - left)) * 620;
+  const x = (value: number) => 220 + ((Math.expm1(value) - left) / (right - left)) * 620;
+  const rowY = (g: number, r: number) => 40 + g * 120 + r * 40;
+  const height = 40 + groups.length * 120 + 20;
   return (
     <figure className="study-comparison">
-      <p className="eyebrow">Median return relative to SOL · full window</p>
+      <p className="eyebrow">Median return relative to SOL, by window</p>
       <svg
-        viewBox="0 0 940 210"
+        viewBox={`0 0 940 ${height}`}
         role="img"
-        aria-label="Median token returns around unlocks and on ordinary days, with 95 percent bootstrap intervals. Exact values are in the table below."
+        aria-label="Median token returns against SOL around unlocks and on ordinary days, for the 30 days before, the 14 days after and the whole window, with 95 percent bootstrap intervals. Exact values are in the table below."
       >
-        <line x1={x(0)} x2={x(0)} y1="15" y2="155" className="zero-line" />
-        <text x={x(0)} y="185" textAnchor="middle">
+        <line x1={x(0)} x2={x(0)} y1="10" y2={height - 30} className="zero-line" />
+        <text x={x(0)} y={height - 8} textAnchor="middle">
           0%
         </text>
-        {rows.map((row, i) => (
-          <g key={row.label}>
-            <text x="0" y={54 + i * 70}>
-              {row.label}
+        {groups.map((group, gi) => (
+          <g key={group.key}>
+            <text x="0" y={rowY(gi, 0) - 18} className="chart-group-label">
+              {group.label}
             </text>
-            {row.summary.n > 0 &&
-            row.summary.median != null &&
-            row.summary.ci.every(
-              (value) => value != null && Number.isFinite(value),
-            ) ? (
-              <>
-                <line
-                  x1={x(row.summary.ci[0])}
-                  x2={x(row.summary.ci[1])}
-                  y1={50 + i * 70}
-                  y2={50 + i * 70}
-                  stroke={row.color}
-                  strokeWidth="5"
-                />
-                <circle
-                  cx={x(row.summary.median)}
-                  cy={50 + i * 70}
-                  r="7"
-                  fill={row.color}
-                />
-                <text x="930" y={54 + i * 70} textAnchor="end">
-                  {logPercent(row.summary.median)}
+            {group.rows.map((row, ri) => (
+              <g key={row.label}>
+                <text x="0" y={rowY(gi, ri) + 4}>
+                  {row.label}
                 </text>
-              </>
-            ) : (
-              <text x="220" y={54 + i * 70}>
-                No usable observations
-              </text>
-            )}
+                {row.summary.n > 0 && finite(row.summary.median) && row.summary.ci.every(finite) ? (
+                  <>
+                    <line
+                      x1={x(row.summary.ci[0])}
+                      x2={x(row.summary.ci[1])}
+                      y1={rowY(gi, ri)}
+                      y2={rowY(gi, ri)}
+                      stroke={row.color}
+                      strokeWidth="5"
+                    />
+                    <circle cx={x(row.summary.median)} cy={rowY(gi, ri)} r="7" fill={row.color} />
+                    <text x="930" y={rowY(gi, ri) + 4} textAnchor="end">
+                      {logPercent(row.summary.median)}
+                    </text>
+                  </>
+                ) : (
+                  <text x="220" y={rowY(gi, ri) + 4}>
+                    No usable observations
+                  </text>
+                )}
+              </g>
+            ))}
           </g>
         ))}
       </svg>
       <figcaption>
-        Dots show medians. Lines show 95% bootstrap intervals. These are
-        associations, not evidence of causation. <Attribution />
+        Dots show medians, lines show 95% bootstrap intervals. These are associations, not evidence that
+        unlocks cause the moves. <Attribution />
       </figcaption>
-      <div
-        className="table-container"
-        tabIndex={0}
-        role="region"
-        aria-label="Study results table"
-      >
+      <div className="table-container" tabIndex={0} role="region" aria-label="Study results table">
         <table>
-          <caption className="sr-only">Full-window return comparison</caption>
+          <caption className="sr-only">Returns against SOL by window</caption>
           <thead>
             <tr>
               <th scope="col">Window</th>
-              <th scope="col">Observations</th>
-              <th scope="col">Median</th>
-              <th scope="col">95% interval</th>
+              <th scope="col">Around unlocks</th>
+              <th scope="col">Ordinary days</th>
+              <th scope="col">Difference</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.label}>
-                <th scope="row">{row.label}</th>
-                <td>{number(row.summary.n)}</td>
-                <td>{logPercent(row.summary.median)}</td>
+            {groups.map((g) => (
+              <tr key={g.key}>
+                <th scope="row">{g.label}</th>
+                {g.rows.map((r) => (
+                  <td key={r.label}>
+                    {logPercent(r.summary.median)}
+                    <small className="block muted">
+                      {logPercent(r.summary.ci[0])} to {logPercent(r.summary.ci[1])}, n {number(r.summary.n)}
+                    </small>
+                  </td>
+                ))}
                 <td>
-                  {logPercent(row.summary.ci[0])} to{" "}
-                  {logPercent(row.summary.ci[1])}
+                  {logPercent(g.gap.gap)}
+                  <small className="block muted">
+                    {logPercent(g.gap.ci[0])} to {logPercent(g.gap.ci[1])}
+                    {isClear(g.gap) ? "" : ", not clear"}
+                  </small>
                 </td>
               </tr>
             ))}
@@ -136,6 +152,55 @@ function Comparison({ study }: { study: StudyResult }) {
         </table>
       </div>
     </figure>
+  );
+}
+
+function isClear(gap: { gap: number; ci: [number, number] }): boolean {
+  return gap.ci.every(finite) && (gap.ci[0] > 0 || gap.ci[1] < 0);
+}
+
+const pctOf = (logReturn: number) => Math.abs(Math.expm1(logReturn) * 100).toFixed(1);
+const moved = (logReturn: number) => (logReturn < 0 ? `fell ${pctOf(logReturn)}%` : `rose ${pctOf(logReturn)}%`);
+const aMove = (logReturn: number) => (logReturn < 0 ? `a ${pctOf(logReturn)}% fall` : `a ${pctOf(logReturn)}% rise`);
+const relative = (logGap: number) => `${pctOf(logGap)}% ${logGap < 0 ? "worse" : "better"}`;
+
+function Answer({ study }: { study: StudyResult }) {
+  const { events, placebo, gap } = study.summary;
+  const days = study.events.map((e) => e.day);
+  const first = Math.min(...days),
+    last = Math.max(...days);
+  const tokens = new Set(study.events.map((e) => e.mint)).size;
+  const post = windowLabel("post", study.params);
+  const pre = windowLabel("pre", study.params);
+  return (
+    <div className="study-answer">
+      <p>
+        In the {post.replace(" after", "")} after a cliff, the median token <strong>{moved(events.post.median)}</strong>{" "}
+        against SOL (95% interval {logPercent(events.post.ci[0])} to {logPercent(events.post.ci[1])}). Over ordinary
+        stretches of the same length, the same tokens {moved(placebo.post.median)}.{" "}
+        {isClear(gap.post)
+          ? `That is ${relative(gap.post.gap)} than ordinary stretches, and the 95% interval for the difference (${logPercent(gap.post.ci[0])} to ${logPercent(gap.post.ci[1])}) does not include zero.`
+          : `The difference, ${relative(gap.post.gap)}, is not clear: its 95% interval (${logPercent(gap.post.ci[0])} to ${logPercent(gap.post.ci[1])}) includes zero.`}
+      </p>
+      <p>
+        In the {pre.replace(" before", "")} before a cliff, the median token {moved(events.pre.median)} against SOL,
+        compared with {aMove(placebo.pre.median)} on ordinary days.{" "}
+        {isClear(gap.pre)
+          ? `That difference, ${relative(gap.pre.gap)}, is clear of zero.`
+          : `That difference is not clear (95% interval ${logPercent(gap.pre.ci[0])} to ${logPercent(gap.pre.ci[1])}).`}{" "}
+        For large tokens,{" "}
+        <a href="https://keyrock.com/from-locked-to-liquidity-what-16000-token-unlocks-teach-us/" target="_blank" rel="noreferrer">
+          Keyrock&rsquo;s study of 16,000 unlocks across 40 tokens
+        </a>{" "}
+        found prices often start falling about 30 days before an unlock.
+      </p>
+      <p className="muted">
+        {number(study.events.length)} unlock events across {number(tokens)} tokens, from {date(first)} to {date(last)}{" "}
+        (UTC), compared with {number(placebo.full.n)} ordinary windows. Most Solana pool history available through
+        the Coingecko API starts in 2026, so older unlocks rarely qualify. This shows what happened, not that unlocks
+        caused it. <Attribution />
+      </p>
+    </div>
   );
 }
 
@@ -156,10 +221,6 @@ export default function Study() {
     study.summary.placebo.full.n > 0 &&
     study.summary.placebo.full.median != null &&
     Number.isFinite(study.summary.placebo.full.median);
-  const gap = study.summary.gap.full;
-  const clear =
-    gap.ci.every((v) => v != null && Number.isFinite(v)) &&
-    (gap.ci[0] > 0 || gap.ci[1] < 0);
   const params = study.params;
   const skipped = Object.values(study.skipped).reduce((a, b) => a + b, 0);
   const exportEvents = (format: "csv" | "json") => {
@@ -203,30 +264,10 @@ export default function Study() {
           Past cliff releases, compared with ordinary days for the same tokens.
           Both measured against SOL.
         </p>
-        <Attribution />
       </header>
       {hasResults ? (
         <>
-          <div className="study-answer">
-            <p>
-              Around unlocks, the median full-window return relative to SOL was{" "}
-              <strong>{logPercent(study.summary.events.full.median)}</strong>{" "}
-              (95% interval: {logPercent(study.summary.events.full.ci[0])} to{" "}
-              {logPercent(study.summary.events.full.ci[1])}), compared with{" "}
-              <strong>{logPercent(study.summary.placebo.full.median)}</strong>{" "}
-              on ordinary days (95% interval:{" "}
-              {logPercent(study.summary.placebo.full.ci[0])} to{" "}
-              {logPercent(study.summary.placebo.full.ci[1])}).
-            </p>
-            <p>
-              {clear
-                ? "The observed difference is distinguishable from zero in this sample. It does not establish that unlocks caused the price move."
-                : "The difference is not clear: the 95% interval for the gap includes zero, or is unavailable."}{" "}
-              The relative-return gap interval is {logPercent(gap.ci[0])} to{" "}
-              {logPercent(gap.ci[1])}.
-            </p>
-            <Attribution />
-          </div>
+          <Answer study={study} />
           <Comparison study={study} />
         </>
       ) : (
@@ -358,7 +399,9 @@ export default function Study() {
               <dt>Ordinary days</dt>
               <dd>
                 Up to {number(params.placeboPerToken)} comparison windows per
-                token, away from unlock windows
+                token, each at least {number(params.minGapDays)} days from any
+                cliff releasing {percent(params.minEventSupplyShare ?? 0.01)} of
+                supply or more
               </dd>
             </div>
             <div>
