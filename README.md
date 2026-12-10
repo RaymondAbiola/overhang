@@ -183,3 +183,5 @@ CI runs the same on every push.
 ## License
 
 MIT. Data by Coingecko API, see the attribution on every page.
+
+Dependencies keep their own licenses, all compatible with MIT (checked with `pnpm licenses list`). The site build writes the notices for the code and fonts it ships (MIT, Apache-2.0, SIL OFL 1.1) to `third-party-licenses.txt`, linked from every page footer.

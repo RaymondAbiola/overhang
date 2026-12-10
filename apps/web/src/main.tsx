@@ -207,7 +207,11 @@ function App() {
                 : "Snapshot unavailable"}
             </span>
             <span>Not financial advice.</span>
-            <ViewLink href="#/method">Sources & limitations</ViewLink>
+            <span className="footer-links">
+              <ViewLink href="#/method">Sources & limitations</ViewLink>
+              {" · "}
+              <a href={`${import.meta.env.BASE_URL}third-party-licenses.txt`}>Licenses</a>
+            </span>
           </div>
         </footer>
       </SummaryContext.Provider>
