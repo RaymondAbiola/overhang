@@ -1427,13 +1427,13 @@ thead th button span {
   padding: 28px 0;
   max-width: 850px;
 }
-.study-answer > p:first-child {
+.study-answer-lead {
   font-family: var(--serif);
   font-size: 1.7rem;
   line-height: 1.4;
   letter-spacing: -0.015em;
 }
-.study-answer > p:nth-child(2) {
+.study-sample {
   font-size: 0.875rem;
   color: var(--muted);
 }
@@ -1442,9 +1442,66 @@ thead th button span {
   margin: 0;
   padding-top: 28px;
 }
-.study-comparison svg {
-  width: 100%;
-  margin-top: 16px;
+.study-comparison > .eyebrow {
+  font-family: "IBM Plex Sans", sans-serif;
+}
+.study-intro {
+  padding-bottom: 28px;
+}
+.study-sample .text-button {
+  font-size: inherit;
+}
+.study-chart-groups {
+  margin-top: 24px;
+}
+.study-chart-group {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.study-chart-group h3 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0 0 8px;
+  font-family: "IBM Plex Sans", sans-serif;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.study-chart-group h3 > span {
+  font-size: 0.6875rem;
+  font-weight: 400;
+  color: var(--green);
+}
+.study-chart-row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) 72px;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  font-size: 0.8125rem;
+}
+.study-chart-label small {
+  color: var(--muted);
+  margin-left: 6px;
+  font-size: 0.6875rem;
+}
+.study-chart-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.study-chart-row svg {
+  display: block;
+  overflow: visible;
+}
+.study-chart-axis {
+  margin: 0 84px 0 172px;
+}
+.study-comparison .study-results-table .table-container {
+  max-height: none;
+}
+#study-method {
+  scroll-margin-top: 24px;
 }
 .zero-line {
   stroke: #8c8579;
@@ -2417,9 +2474,6 @@ thead th button span {
   .empty h3 {
     font-size: 1.5rem;
   }
-  .study-comparison svg {
-    min-height: 140px;
-  }
   .bucket-table {
     font-size: 0.6875rem;
     min-width: 380px;
@@ -2526,14 +2580,52 @@ thead th button span {
   .release-chart text {
     font-size: 28px;
   }
-  .study-comparison svg {
-    display: none;
+  .study-intro {
+    padding: 28px 0 20px;
+  }
+  .study-answer {
+    padding: 20px 0;
+  }
+  .study-answer-lead {
+    font-size: 1.375rem;
+    line-height: 1.45;
+  }
+  .study-sample {
+    font-size: 0.75rem;
+  }
+  .study-chart-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    margin-top: 12px;
+  }
+  .study-chart-row svg {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .study-chart-value {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .study-chart-axis {
+    margin: 0;
   }
   .study-comparison .table-container {
     font-size: 0.75rem;
   }
-  .study-comparison table {
-    min-width: 400px;
+  .study-comparison .responsive-table {
+    min-width: 0;
+  }
+  .study-results-table td {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 1fr);
+    align-items: start;
+    gap: 4px 12px;
+  }
+  .study-results-table td::before {
+    grid-row: span 2;
+  }
+  .study-results-table td small {
+    grid-column: 2;
   }
 }
 .table-container:focus-visible {
@@ -2565,9 +2657,4 @@ thead th button span {
   .bucket-table td {
     font-size: 0.75rem;
   }
-}
-
-.study-comparison .chart-group-label {
-  font-weight: 600;
-  fill: var(--ink, #1c1b19);
 }

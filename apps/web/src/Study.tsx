@@ -1,6 +1,16 @@
 import type { StudyResult } from "@overhang/core";
 import { useData } from "./data";
 import {
+  WINDOW_KEYS,
+  comparisonScale,
+  isClear,
+  leadingWindow,
+  usableGap,
+  usableSummary,
+  windowLabel,
+} from "./study-data";
+import type { WindowKey } from "./study-data";
+import {
   Attribution,
   Empty,
   ErrorState,
@@ -26,180 +36,252 @@ const skipLabels: Record<string, string> = {
   too_small: "Unlock below the minimum dollar value",
   under_1pct_of_supply: "Unlock below the minimum share of supply",
   overlaps_earlier_event: "Too close to an earlier event",
-  cliff_before_solana_mainnet: "Cliff dated before Solana mainnet (a data error)",
+  cliff_before_solana_mainnet:
+    "Cliff dated before Solana mainnet (a data error)",
   history_error: "Price history request failed",
 };
 
-type WindowKey = "pre" | "post" | "full";
-
-const windowLabel = (key: WindowKey, params: StudyResult["params"]) =>
-  key === "pre"
-    ? `${params.preDays ?? 30} days before`
-    : key === "post"
-      ? `${params.postDays ?? 14} days after`
-      : "Whole window";
-
-const finite = (v: number | null | undefined): v is number =>
-  v != null && Number.isFinite(v);
-
-function Comparison({ study }: { study: StudyResult }) {
-  const keys: WindowKey[] = ["pre", "post", "full"];
-  const groups = keys.map((key) => ({
+function Comparison({ study, lead }: { study: StudyResult; lead: WindowKey }) {
+  const scale = comparisonScale(study);
+  const zero = scale.position(0);
+  const groups = WINDOW_KEYS.map((key) => ({
     key,
     label: windowLabel(key, study.params),
     rows: [
-      { label: "Around unlocks", summary: study.summary.events[key], color: "#1f5b47" },
-      { label: "Ordinary days", summary: study.summary.placebo[key], color: "#8c8579" },
+      {
+        label: "Around unlocks",
+        summary: study.summary.events[key],
+        color: "#1f5b47",
+        ordinary: false,
+      },
+      {
+        label: "Ordinary days",
+        summary: study.summary.placebo[key],
+        color: "#706a61",
+        ordinary: true,
+      },
     ],
     gap: study.summary.gap[key],
   }));
-  const values = groups
-    .flatMap((g) => g.rows.flatMap((r) => [...r.summary.ci, r.summary.median]))
-    .filter(finite)
-    .map((v) => Math.expm1(v));
-  const min = Math.min(0, ...values),
-    max = Math.max(0, ...values);
-  const padding = Math.max((max - min) * 0.1, 0.01);
-  const left = min - padding,
-    right = max + padding;
-  const x = (value: number) => 220 + ((Math.expm1(value) - left) / (right - left)) * 620;
-  const rowY = (g: number, r: number) => 40 + g * 120 + r * 40;
-  const height = 40 + groups.length * 120 + 20;
   return (
-    <figure className="study-comparison">
-      <p className="eyebrow">Median return relative to SOL, by window</p>
-      <svg
-        viewBox={`0 0 940 ${height}`}
-        role="img"
-        aria-label="Median token returns against SOL around unlocks and on ordinary days, for the 30 days before, the 14 days after and the whole window, with 95 percent bootstrap intervals. Exact values are in the table below."
-      >
-        <line x1={x(0)} x2={x(0)} y1="10" y2={height - 30} className="zero-line" />
-        <text x={x(0)} y={height - 8} textAnchor="middle">
-          0%
-        </text>
-        {groups.map((group, gi) => (
-          <g key={group.key}>
-            <text x="0" y={rowY(gi, 0) - 18} className="chart-group-label">
+    <figure className="study-comparison" aria-labelledby="study-chart-title">
+      <h2 className="eyebrow" id="study-chart-title">
+        Median return relative to SOL, by window
+      </h2>
+      <div className="study-chart-groups">
+        {groups.map((group) => (
+          <div className="study-chart-group" key={group.key}>
+            <h3>
               {group.label}
-            </text>
-            {group.rows.map((row, ri) => (
-              <g key={row.label}>
-                <text x="0" y={rowY(gi, ri) + 4}>
-                  {row.label}
-                </text>
-                {row.summary.n > 0 && finite(row.summary.median) && row.summary.ci.every(finite) ? (
-                  <>
-                    <line
-                      x1={x(row.summary.ci[0])}
-                      x2={x(row.summary.ci[1])}
-                      y1={rowY(gi, ri)}
-                      y2={rowY(gi, ri)}
-                      stroke={row.color}
-                      strokeWidth="5"
-                    />
-                    <circle cx={x(row.summary.median)} cy={rowY(gi, ri)} r="7" fill={row.color} />
-                    <text x="930" y={rowY(gi, ri) + 4} textAnchor="end">
-                      {logPercent(row.summary.median)}
-                    </text>
-                  </>
-                ) : (
-                  <text x="220" y={rowY(gi, ri) + 4}>
-                    No usable observations
-                  </text>
-                )}
-              </g>
+              {group.key === lead && <span>Leading window</span>}
+            </h3>
+            {group.rows.map((row) => (
+              <div className="study-chart-row" key={row.label}>
+                <span className="study-chart-label">
+                  {row.label} <small>n {number(row.summary.n)}</small>
+                </span>
+                <svg
+                  width="100%"
+                  height="28"
+                  role="img"
+                  aria-label={
+                    usableSummary(row.summary)
+                      ? `${group.label}, ${row.label}: median ${logPercent(row.summary.median)}, 95% interval ${logPercent(row.summary.ci[0])} to ${logPercent(row.summary.ci[1])}.`
+                      : `${group.label}, ${row.label}: no usable observations.`
+                  }
+                >
+                  <line
+                    x1={`${zero}%`}
+                    x2={`${zero}%`}
+                    y1="0"
+                    y2="28"
+                    className="zero-line"
+                  />
+                  {usableSummary(row.summary) && (
+                    <g stroke={row.color} strokeWidth="2">
+                      <line
+                        x1={`${scale.position(row.summary.ci[0])}%`}
+                        x2={`${scale.position(row.summary.ci[1])}%`}
+                        y1="14"
+                        y2="14"
+                      />
+                      {row.summary.ci.map((bound, index) => (
+                        <line
+                          key={index}
+                          x1={`${scale.position(bound)}%`}
+                          x2={`${scale.position(bound)}%`}
+                          y1="9"
+                          y2="19"
+                        />
+                      ))}
+                      <circle
+                        cx={`${scale.position(row.summary.median)}%`}
+                        cy="14"
+                        r="5"
+                        fill={row.ordinary ? "var(--paper)" : row.color}
+                      />
+                    </g>
+                  )}
+                </svg>
+                <span className="study-chart-value">
+                  {usableSummary(row.summary)
+                    ? logPercent(row.summary.median)
+                    : "No data"}
+                </span>
+              </div>
             ))}
-          </g>
+          </div>
         ))}
-      </svg>
+      </div>
+      <div className="study-chart-axis" aria-hidden="true">
+        <svg width="100%" height="28">
+          {zero > 25 && (
+            <text x="2%" y="18">
+              {percent(scale.left)}
+            </text>
+          )}
+          <text x={`${zero}%`} y="18" textAnchor="middle">
+            0%
+          </text>
+          {zero < 75 && (
+            <text x="98%" y="18" textAnchor="end">
+              {percent(scale.right)}
+            </text>
+          )}
+        </svg>
+      </div>
       <figcaption>
-        Dots show medians, lines show 95% bootstrap intervals. These are associations, not evidence that
-        unlocks cause the moves. <Attribution />
+        Dots show medians, lines show 95% bootstrap intervals. All windows use
+        the same scale. These are associations, not evidence that unlocks cause
+        the moves. <Attribution />
       </figcaption>
-      <div className="table-container" tabIndex={0} role="region" aria-label="Study results table">
-        <table>
-          <caption className="sr-only">Returns against SOL by window</caption>
-          <thead>
-            <tr>
-              <th scope="col">Window</th>
-              <th scope="col">Around unlocks</th>
-              <th scope="col">Ordinary days</th>
-              <th scope="col">Difference</th>
-            </tr>
-          </thead>
-          <tbody>
-            {groups.map((g) => (
-              <tr key={g.key}>
-                <th scope="row">{g.label}</th>
-                {g.rows.map((r) => (
-                  <td key={r.label}>
-                    {logPercent(r.summary.median)}
+      <details className="chart-table study-results-table">
+        <summary>Exact values and 95% intervals</summary>
+        <div
+          className="table-container"
+          tabIndex={0}
+          role="region"
+          aria-label="Study results table"
+        >
+          <table className="responsive-table">
+            <caption className="sr-only">Returns against SOL by window</caption>
+            <thead>
+              <tr>
+                <th scope="col">Window</th>
+                <th scope="col">Around unlocks</th>
+                <th scope="col">Ordinary days</th>
+                <th scope="col">Difference</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map((g) => (
+                <tr key={g.key}>
+                  <th scope="row">{g.label}</th>
+                  {g.rows.map((r) => (
+                    <td key={r.label} data-label={r.label}>
+                      {logPercent(r.summary.median)}
+                      <small className="block muted">
+                        {logPercent(r.summary.ci[0])} to{" "}
+                        {logPercent(r.summary.ci[1])}, n {number(r.summary.n)}
+                      </small>
+                    </td>
+                  ))}
+                  <td data-label="Difference">
+                    {logPercent(g.gap.gap)}
                     <small className="block muted">
-                      {logPercent(r.summary.ci[0])} to {logPercent(r.summary.ci[1])}, n {number(r.summary.n)}
+                      {logPercent(g.gap.ci[0])} to {logPercent(g.gap.ci[1])}
+                      {isClear(g.gap) ? "" : ", not clear"}
                     </small>
                   </td>
-                ))}
-                <td>
-                  {logPercent(g.gap.gap)}
-                  <small className="block muted">
-                    {logPercent(g.gap.ci[0])} to {logPercent(g.gap.ci[1])}
-                    {isClear(g.gap) ? "" : ", not clear"}
-                  </small>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </figure>
   );
 }
 
-function isClear(gap: { gap: number; ci: [number, number] }): boolean {
-  return gap.ci.every(finite) && (gap.ci[0] > 0 || gap.ci[1] < 0);
-}
+const pctOf = (logReturn: number) =>
+  Math.abs(Math.expm1(logReturn) * 100).toFixed(1);
+const moved = (logReturn: number) =>
+  logReturn < 0 ? `fell ${pctOf(logReturn)}%` : `rose ${pctOf(logReturn)}%`;
+const aMove = (logReturn: number) =>
+  logReturn < 0 ? `a ${pctOf(logReturn)}% fall` : `a ${pctOf(logReturn)}% rise`;
+const relative = (logGap: number) =>
+  `${pctOf(logGap)}% ${logGap < 0 ? "worse" : "better"}`;
 
-const pctOf = (logReturn: number) => Math.abs(Math.expm1(logReturn) * 100).toFixed(1);
-const moved = (logReturn: number) => (logReturn < 0 ? `fell ${pctOf(logReturn)}%` : `rose ${pctOf(logReturn)}%`);
-const aMove = (logReturn: number) => (logReturn < 0 ? `a ${pctOf(logReturn)}% fall` : `a ${pctOf(logReturn)}% rise`);
-const relative = (logGap: number) => `${pctOf(logGap)}% ${logGap < 0 ? "worse" : "better"}`;
-
-function Answer({ study }: { study: StudyResult }) {
-  const { events, placebo, gap } = study.summary;
+function Answer({
+  study,
+  lead,
+}: {
+  study: StudyResult;
+  lead: { key: WindowKey; clear: boolean };
+}) {
+  const events = study.summary.events[lead.key];
+  const placebo = study.summary.placebo[lead.key];
+  const gap = study.summary.gap[lead.key];
   const days = study.events.map((e) => e.day);
   const first = Math.min(...days),
     last = Math.max(...days);
   const tokens = new Set(study.events.map((e) => e.mint)).size;
-  const post = windowLabel("post", study.params);
-  const pre = windowLabel("pre", study.params);
+  const opening =
+    lead.key === "full"
+      ? `Across the ${number(study.params.preDays)} days before and ${number(study.params.postDays)} days after a cliff`
+      : `In the ${windowLabel(lead.key, study.params)} a cliff`;
   return (
     <div className="study-answer">
-      <p>
-        In the {post.replace(" after", "")} after a cliff, the median token <strong>{moved(events.post.median)}</strong>{" "}
-        against SOL (95% interval {logPercent(events.post.ci[0])} to {logPercent(events.post.ci[1])}). Over ordinary
-        stretches of the same length, the same tokens {moved(placebo.post.median)}.{" "}
-        {isClear(gap.post)
-          ? `That is ${relative(gap.post.gap)} than ordinary stretches, and the 95% interval for the difference (${logPercent(gap.post.ci[0])} to ${logPercent(gap.post.ci[1])}) does not include zero.`
-          : `The difference, ${relative(gap.post.gap)}, is not clear: its 95% interval (${logPercent(gap.post.ci[0])} to ${logPercent(gap.post.ci[1])}) includes zero.`}
+      <p className="study-answer-lead">
+        {!lead.clear && (
+          <strong>No clear difference in the available windows. </strong>
+        )}
+        {opening}, the median token <strong>{moved(events.median)}</strong>{" "}
+        against SOL (95% interval {logPercent(events.ci[0])} to{" "}
+        {logPercent(events.ci[1])}). Over ordinary stretches of the same length,
+        the same tokens {moved(placebo.median)}.{" "}
+        {lead.clear
+          ? `That is ${relative(gap.gap)} than ordinary stretches, and the 95% interval for the difference (${logPercent(gap.ci[0])} to ${logPercent(gap.ci[1])}) does not include zero.`
+          : `The difference, ${relative(gap.gap)}, is not clear: its 95% interval (${logPercent(gap.ci[0])} to ${logPercent(gap.ci[1])}) includes zero.`}
       </p>
-      <p>
-        In the {pre.replace(" before", "")} before a cliff, the median token {moved(events.pre.median)} against SOL,
-        compared with {aMove(placebo.pre.median)} on ordinary days.{" "}
-        {isClear(gap.pre)
-          ? `That difference, ${relative(gap.pre.gap)}, is clear of zero.`
-          : `That difference is not clear (95% interval ${logPercent(gap.pre.ci[0])} to ${logPercent(gap.pre.ci[1])}).`}{" "}
-        For large tokens,{" "}
-        <a href="https://keyrock.com/from-locked-to-liquidity-what-16000-token-unlocks-teach-us/" target="_blank" rel="noreferrer">
-          Keyrock&rsquo;s study of 16,000 unlocks across 40 tokens
-        </a>{" "}
-        found prices often start falling about 30 days before an unlock.
+      {lead.key !== "pre" &&
+        usableSummary(study.summary.events.pre) &&
+        usableSummary(study.summary.placebo.pre) &&
+        usableGap(study.summary.gap.pre) && (
+          <p className="study-sample">
+            In the {windowLabel("pre", study.params)} a cliff, the median token{" "}
+            {moved(study.summary.events.pre.median)} against SOL, compared with{" "}
+            {aMove(study.summary.placebo.pre.median)} on ordinary days:{" "}
+            {isClear(study.summary.gap.pre)
+              ? `${relative(study.summary.gap.pre.gap)}, and that difference is clear of zero.`
+              : `no clear difference (95% interval ${logPercent(study.summary.gap.pre.ci[0])} to ${logPercent(study.summary.gap.pre.ci[1])}).`}{" "}
+            For large tokens,{" "}
+            <a
+              href="https://keyrock.com/from-locked-to-liquidity-what-16000-token-unlocks-teach-us/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Keyrock&rsquo;s study of 16,000 unlocks across 40 tokens
+            </a>{" "}
+            found prices often start falling about 30 days before an unlock.
+          </p>
+        )}
+      <p className="study-sample">
+        {number(study.events.length)} unlock events across {number(tokens)}{" "}
+        tokens · {date(first)} to {date(last)} (UTC) · {number(placebo.n)}{" "}
+        ordinary windows.{" "}
+        <button
+          className="text-button"
+          onClick={() => {
+            const method = document.getElementById("study-method");
+            method?.scrollIntoView();
+            method?.focus({ preventScroll: true });
+          }}
+        >
+          How we compared them ↓
+        </button>
       </p>
-      <p className="muted">
-        {number(study.events.length)} unlock events across {number(tokens)} tokens, from {date(first)} to {date(last)}{" "}
-        (UTC), compared with {number(placebo.full.n)} ordinary windows. Most Solana pool history available through
-        the Coingecko API starts in 2026, so older unlocks rarely qualify. This shows what happened, not that unlocks
-        caused it. <Attribution />
-      </p>
+      <Attribution />
     </div>
   );
 }
@@ -213,14 +295,8 @@ export default function Study() {
   const study = resource.data;
   const hasEvents =
     study.events.length > 0 &&
-    study.summary.events.full.n > 0 &&
-    study.summary.events.full.median != null &&
-    Number.isFinite(study.summary.events.full.median);
-  const hasResults =
-    hasEvents &&
-    study.summary.placebo.full.n > 0 &&
-    study.summary.placebo.full.median != null &&
-    Number.isFinite(study.summary.placebo.full.median);
+    WINDOW_KEYS.some((key) => usableSummary(study.summary.events[key]));
+  const lead = leadingWindow(study);
   const params = study.params;
   const skipped = Object.values(study.skipped).reduce((a, b) => a + b, 0);
   const exportEvents = (format: "csv" | "json") => {
@@ -254,7 +330,7 @@ export default function Study() {
   };
   return (
     <>
-      <header className="page-intro">
+      <header className="page-intro study-intro">
         <p className="eyebrow">The unlock study</p>
         <h1>
           Do unlocks leave
@@ -265,10 +341,10 @@ export default function Study() {
           Both measured against SOL.
         </p>
       </header>
-      {hasResults ? (
+      {lead ? (
         <>
-          <Answer study={study} />
-          <Comparison study={study} />
+          <Answer study={study} lead={lead} />
+          <Comparison study={study} lead={lead.key} />
         </>
       ) : (
         <div className="study-empty">
@@ -343,7 +419,11 @@ export default function Study() {
         </div>
         <Attribution />
       </section>
-      <div className="study-method-layout section-spaced">
+      <div
+        className="study-method-layout section-spaced"
+        id="study-method"
+        tabIndex={-1}
+      >
         <section className="prose">
           <p className="eyebrow">The method</p>
           <h2>Compare like with like.</h2>
@@ -418,6 +498,19 @@ export default function Study() {
             pre-event period to the end of the post-event period. The gap
             interval measures the difference between median log returns,
             expressed as a relative return.
+          </p>
+          <p>
+            The lead uses a window whose 95% interval for the difference
+            excludes zero. If several qualify, we choose the interval whose
+            nearest bound is furthest from zero in log returns. Ties prefer
+            after, then before, then the whole window. If none qualify, we
+            report no clear difference and describe the first available window
+            in that order. This selection does not adjust the intervals for
+            looking at several windows.
+          </p>
+          <p>
+            Most Solana pool history available through the Coingecko API starts
+            in 2026, so older unlocks rarely qualify.
           </p>
           <Attribution />
         </section>
