@@ -71,8 +71,13 @@ export const short = (address: string) =>
   `${address.slice(0, 4)}…${address.slice(-4)}`;
 export const tokenHref = (mint: string) =>
   `#/token/${encodeURIComponent(mint)}`;
-export const explorerLink = (address: string, _source?: LockSource) =>
+export const explorerLink = (address: string) =>
   `https://explorer.solana.com/address/${encodeURIComponent(address)}`;
+// Both formats were opened in a browser on 10 Dec 2026 and showed the matching lock.
+export const sourceLink = (address: string, source: LockSource) =>
+  source === "streamflow"
+    ? `https://app.streamflow.finance/contract/solana/mainnet/${encodeURIComponent(address)}`
+    : `https://lock.jup.ag/escrow/${encodeURIComponent(address)}`;
 export const date = (day: number, options?: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(undefined, {
     day: "numeric",

@@ -23,6 +23,7 @@ import {
   date,
   download,
   explorerLink,
+  sourceLink,
   flagText,
   isSolanaAddress,
   money,
@@ -388,6 +389,7 @@ export default function Token({ mint }: { mint: string }) {
                     <th scope="col">Remaining tokens</th>
                     <th scope="col">Cliff date</th>
                     <th scope="col">Cliff tokens</th>
+                    <th scope="col">Next release</th>
                     <th scope="col">End date</th>
                   </tr>
                 </thead>
@@ -397,7 +399,7 @@ export default function Token({ mint }: { mint: string }) {
                       <td data-label="Source / account">
                         <a
                           className="account-link"
-                          href={explorerLink(lock.id, lock.source)}
+                          href={sourceLink(lock.id, lock.source)}
                           target="_blank"
                           rel="noreferrer"
                         >
@@ -406,7 +408,15 @@ export default function Token({ mint }: { mint: string }) {
                             : "Jupiter Lock"}{" "}
                           <Arrow diagonal />
                         </a>
-                        <small className="block muted">{short(lock.id)}</small>
+                        <a
+                          className="block muted"
+                          href={explorerLink(lock.id)}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Lock account ${lock.id} on Solana Explorer`}
+                        >
+                          <small>{short(lock.id)}</small>
+                        </a>
                       </td>
                       <td data-label="Recipient">
                         <Copy address={lock.recipient} />
@@ -421,6 +431,18 @@ export default function Token({ mint }: { mint: string }) {
                       </td>
                       <td data-label="Cliff tokens">
                         <Value token={token}>{number(lock.cliffAmount)}</Value>
+                      </td>
+                      <td data-label="Next release">
+                        {lock.nextRelease ? (
+                          <>
+                            {date(lock.nextRelease.time / DAY)}
+                            <small className="block muted">
+                              <Value token={token}>{number(lock.nextRelease.amount)}</Value>
+                            </small>
+                          </>
+                        ) : (
+                          "Not available"
+                        )}
                       </td>
                       <td data-label="End date">
                         {lock.end > 0 ? date(lock.end / DAY) : "Not available"}

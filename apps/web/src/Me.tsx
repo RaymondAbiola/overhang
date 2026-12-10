@@ -319,7 +319,17 @@ export default function Me() {
                               remaining
                             </p>
                             <p className="muted">
-                              {lock.cliffAmount > 0 &&
+                              {lock.nextRelease ? (
+                                <>
+                                  Next release {date(lock.nextRelease.time / 86400)} UTC
+                                  ·{" "}
+                                  <Value token={detail.token}>
+                                    {number(lock.nextRelease.amount)}
+                                  </Value>{" "}
+                                  tokens
+                                  {lock.nextRelease.time === lock.cliffTime ? " (cliff)" : ""}
+                                </>
+                              ) : lock.cliffAmount > 0 &&
                               lock.cliffTime > summary.asOfUnix ? (
                                 <>
                                   Next cliff {date(lock.cliffTime / 86400)} UTC
