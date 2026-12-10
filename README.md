@@ -38,13 +38,14 @@ So the research covers big tokens, the calendars cover big tokens, and the tens 
 1. **Reads every lock on chain.** It scans the Streamflow and Jupiter Lock programs with `getProgramAccounts`, decodes each account itself and computes exactly when each lock releases, to the second, using each program's own release rule.
 2. **Prices it with the Coingecko API.** For each token: price, 24-hour volume, liquidity across all pools, supply. It turns each unlock into dollars, days of trading volume and share of pool liquidity, and flags any number that should not be trusted (no price, thin market, stale price, a "paper" price no one could sell at).
 3. **Publishes a calendar, a page per token, a wallet lookup and a study.** The study measures how tokens moved around 194 past material cliffs against the same tokens on ordinary days.
+4. **Makes each finding easy to share.** Every view has a link that restores its exact filters and date, and the heaviest cliff, the study result and each token's next release can be downloaded as a 1200×630 image carrying the snapshot time, the uncertainty and the attribution.
 
 ### Pages
 
 | Page | What it answers |
 | --- | --- |
-| [Unlocks](https://raymondabiola.github.io/overhang/) | Which tokens release supply soon, and how heavy is it for their market? |
-| [Token](https://raymondabiola.github.io/overhang/#/token/pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn) | A year of releases, every lock account with its next release, links to Streamflow, Jupiter Lock and Solana Explorer, and a calendar file for the next cliff. |
+| [Unlocks](https://raymondabiola.github.io/overhang/) | Which tokens release supply soon, and how heavy is it for their market? Opens with the heaviest cliff of the next 30 days, then a day-by-day release timeline you can inspect, and a table you can rank by dollar size, by pressure or by next cliff. |
+| [Token](https://raymondabiola.github.io/overhang/#/token/LRxbtkvPfpctgR6MS52MAwtobrCCY9KiJgKMmpPpump) | The next meaningful release and its scale against volume and liquidity, a 30, 90 or 365-day release chart, every lock account with its next release, links to Streamflow, Jupiter Lock and Solana Explorer, and a calendar file for the next cliff. |
 | [Study](https://raymondabiola.github.io/overhang/#/study) | What happened to prices around past unlocks, with method, intervals, skips and downloads. |
 | [My unlocks](https://raymondabiola.github.io/overhang/#/me) | Connect a Solana wallet (read only, no signature) or paste any address to see the locks it receives. |
 | [Method](https://raymondabiola.github.io/overhang/#/method) | Sources, thresholds, exclusions and limits. |
@@ -53,6 +54,8 @@ So the research covers big tokens, the calendars cover big tokens, and the tens 
 
 ![The study: returns around unlocks against ordinary days](docs/screenshots/study.png)
 
+![A downloadable share image of the study result](docs/screenshots/share-study.png)
+
 ## How it meets the track
 
 > "Turn market data into something people read, watch and share: dashboards, research tools, embeddable charts, newsletters, automated reports and data stories about Solana. The bar is insight. Show what the numbers mean, not just the numbers."
@@ -60,7 +63,7 @@ So the research covers big tokens, the calendars cover big tokens, and the tens 
 - **Insight, not just numbers:** an unlock is shown as days of volume and share of liquidity, not only tokens or dollars, and the study answers whether unlocks matter in the long tail at all.
 - **Original:** Streamflow's own dashboard shows one token's Streamflow locks at a time, and the big calendars cover the big tokens; we found nothing that reads every lock across both programs and ranks them by market impact. The long-tail unlock result above is our own measurement.
 - **Accurate:** decoders are cross-checked against the protocols' own code on real mainnet accounts (below), unreliable prices are flagged instead of headlined, and every study number has its interval and sample size.
-- **Shareable:** a dated headline sentence on the home page, a page per token with a calendar file, and the full event data for download.
+- **Shareable:** links that restore any view, downloadable images of each finding with its date, uncertainty and attribution, a calendar file per token, and the full event data for download.
 
 ## How it maps to the judging criteria
 
@@ -68,9 +71,9 @@ So the research covers big tokens, the calendars cover big tokens, and the tens 
 | --- | --- |
 | Usefulness | The home calendar and [My unlocks](https://raymondabiola.github.io/overhang/#/me): a holder sees what is coming for a token or wallet next week. |
 | Coingecko data at work | Every dollar figure, ratio and flag, the study's price history and the SOL benchmark. See "How the Coingecko API is used". |
-| Execution | Live site refreshed every 6 hours; runs from a fresh clone with no key in under 5 minutes; 157 tests in CI. |
+| Execution | Live site refreshed every 6 hours; runs from a fresh clone with no key in under 5 minutes; 234 tests in CI. |
 | Solana integration | The data source is the chain itself; wallet connect for My unlocks. See "How Solana is used". |
-| Design and demo | Editorial layout built for non-specialists; every state designed (loading, empty, error, stale, flagged). |
+| Design and demo | Editorial layout built for non-specialists, readable on a 360px phone; every state designed (loading, empty, error, stale, flagged); Lighthouse accessibility 100 on the home and token pages. |
 
 ## How the Coingecko API is used
 
@@ -164,7 +167,7 @@ pnpm --filter @overhang/indexer build-snapshot --no-study   # calendar only, abo
 ## Tests
 
 ```bash
-pnpm check   # typecheck, lint and 157 tests across core, indexer and web
+pnpm check   # typecheck, lint and 234 tests across core, indexer and web
 ```
 
 CI runs the same on every push.
