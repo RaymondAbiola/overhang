@@ -9,3 +9,15 @@ export {
   streamflowUnlocked,
   type StreamflowStream,
 } from "./streamflow.ts";
+export {
+  JUPITER_LOCK_FILTERS,
+  JUPITER_LOCK_PROGRAM_ID,
+  JUPITER_LOCK_SLICE,
+  VESTING_ESCROW_DISCRIMINATOR,
+  VESTING_ESCROW_DISCRIMINATOR_B58,
+  decodeVestingEscrow,
+  vestingEnd,
+  vestingTotal,
+  vestingUnlocked,
+  type VestingEscrow,
+} from "./jupiterLock.ts";
