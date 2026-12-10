@@ -82,7 +82,8 @@ function App() {
       setRoute(next);
       if (routePath(next) !== currentPath.current) {
         window.scrollTo({ top: 0 });
-        requestAnimationFrame(() => main.current?.focus());
+        // focus for screen readers without scrolling the header out of view
+        requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
       }
       currentPath.current = routePath(next);
     };
