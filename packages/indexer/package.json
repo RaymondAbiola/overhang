@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "scan": "tsx --env-file-if-exists=../../.env src/cli-scan.ts"
   },
   "dependencies": {
     "@overhang/core": "workspace:*"
