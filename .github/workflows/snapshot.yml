@@ -70,7 +70,8 @@ jobs:
 
   deploy:
     needs: build
-    if: needs.build.outputs.site == 'true'
+    # Pages needs a public repo on the free plan; set the repo variable PAGES_ENABLED=true once it is
+    if: needs.build.outputs.site == 'true' && vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
