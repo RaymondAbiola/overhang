@@ -57,6 +57,14 @@ describe("CoingeckoData", () => {
     await expect(client(f).tokenInfo("NOPE")).resolves.toBeNull();
   });
 
+  it("treats 422 Token not found in pool as no history", async () => {
+    const f = vi.fn<typeof fetch>(async () =>
+      json({ status: { error_code: 422, error_message: "Token not found in pool" } }, 422),
+    );
+    await expect(client(f).dailyCandles("X", 1_000)).resolves.toEqual([]);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
   it("serves a repeat request from the disk cache without calling the API", async () => {
     const dir = mkdtempSync(join(tmpdir(), "overhang-cache-"));
     const f = vi.fn<typeof fetch>(async () => json({ data: [token("A", "1")] }));

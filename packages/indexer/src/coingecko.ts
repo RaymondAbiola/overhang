@@ -213,7 +213,8 @@ export class CoingeckoData {
         .map(([t, o, h, l, c, v]) => ({ t: t!, open: o!, high: h!, low: l!, close: c!, volumeUsd: v! }))
         .sort((x, y) => x.t - y.t);
     } catch (err) {
-      if (err instanceof Coingecko.NotFoundError) return [];
+      // the API answers 422 "Token not found in pool" for some tokens with no usable pool
+      if (err instanceof Coingecko.NotFoundError || err instanceof Coingecko.UnprocessableEntityError) return [];
       throw err;
     }
   }

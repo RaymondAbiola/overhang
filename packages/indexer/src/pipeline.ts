@@ -278,7 +278,14 @@ async function runStudy(
     skip("overlaps_earlier_event", overlapping);
     if (separate.length === 0) return { rows, plac, skips };
 
-    const bars = barsByDay(await cg.dailyCandles(mint, historyEnd));
+    let bars: Map<number, DayBar>;
+    try {
+      bars = barsByDay(await cg.dailyCandles(mint, historyEnd));
+    } catch (err) {
+      // one token's history failing after retries is reported, not fatal
+      log(`study: history failed for ${mint}: ${err instanceof Error ? err.message.slice(0, 120) : String(err)}`);
+      return { rows, plac, skips: (skip("history_error", separate.length), skips) };
+    }
     for (const e of separate) {
       const r = windowReturns(e.day, bars, solBars);
       if (typeof r === "string") {
