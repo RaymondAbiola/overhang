@@ -105,6 +105,10 @@ Data is attributed next to every place it appears, following the [attribution gu
 
 Thresholds are deliberately simple so they can be stated in one sentence each, and they are listed on the [Method page](https://raymondabiola.github.io/overhang/#/method).
 
+## Internal security review
+
+No server, no accounts, no custody, no transactions. The review checked secrets, the supply chain, untrusted text in the browser and in downloads, and the wallet connection. It fixed four issues (the API key was visible to every workflow step, actions were pinned by tag, calendar files did not escape a bare carriage return, the dev server listened on all interfaces) and lists the remaining limits. Details: [`docs/internal-security-review.md`](docs/internal-security-review.md).
+
 ## Architecture
 
 ```mermaid

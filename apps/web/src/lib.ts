@@ -176,6 +176,9 @@ export function calendarFile(
   const escape = (text: string) =>
     text
       .replaceAll("\\", "\\\\")
+      // a bare carriage return would end the line in a CRLF calendar file
+      .replaceAll("\r\n", "\\n")
+      .replaceAll("\r", "\\n")
       .replaceAll("\n", "\\n")
       .replaceAll(",", "\\,")
       .replaceAll(";", "\\;");

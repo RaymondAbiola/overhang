@@ -111,6 +111,9 @@ describe("portable evidence downloads", () => {
     expect(content).toContain("DTSTART;VALUE=DATE:20241004");
     expect(content).toContain("DTEND;VALUE=DATE:20241005");
     expect(content).toContain("SUMMARY:A\\,B\\;C cliff unlock");
+    const hostile = calendarFile("M", "X\rDTSTART:19700101\nY", 20_000, 1, "2026-12-10T00:00:00.000Z");
+    expect(hostile.replaceAll("\r\n", "")).not.toContain("\r");
+    expect(hostile.replaceAll("\r\n", "\n").split("\n").filter((l) => l.startsWith("DTSTART")).length).toBe(1);
     expect(content).toContain("DTSTAMP:20261210T152354Z");
     expect(
       content
