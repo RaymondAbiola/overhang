@@ -45,6 +45,9 @@ importers:
 
   packages/indexer:
     dependencies:
+      '@coingecko/coingecko-typescript':
+        specifier: 9.1.0
+        version: 9.1.0
       '@overhang/core':
         specifier: workspace:*
         version: link:../core
@@ -64,6 +67,9 @@ packages:
 
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
+
+  '@coingecko/coingecko-typescript@9.1.0':
+    resolution: {integrity: sha512-Mqm4NLxDZnAR0vxAKyqaAMu7eAYDAnl5uDJD06Ypn5xsKJFgHz2MyoRj8m5G9uv35LLbYPDhD/0BfMgclQsAYQ==}
 
   '@coral-xyz/anchor-errors@0.31.1':
     resolution: {integrity: sha512-NhNEku4F3zzUSBtrYz84FzYWm48+9OvmT1Hhnwr6GnPQry2dsEqH/ti/7ASjjpoFTWRnPXrjAIT1qM6Isop+LQ==}
@@ -1423,6 +1429,8 @@ snapshots:
     dependencies:
       hashery: 1.5.1
       keyv: 5.6.0
+
+  '@coingecko/coingecko-typescript@9.1.0': {}
 
   '@coral-xyz/anchor-errors@0.31.1': {}
 

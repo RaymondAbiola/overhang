@@ -9,6 +9,7 @@
     "scan": "tsx --env-file-if-exists=../../.env src/cli-scan.ts"
   },
   "dependencies": {
+    "@coingecko/coingecko-typescript": "9.1.0",
     "@overhang/core": "workspace:*"
   },
   "devDependencies": {
