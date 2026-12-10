@@ -8,6 +8,7 @@ import {
   median,
   medianGap,
   placeboDays,
+  selectStudyEvents,
   summarize,
   windowReturns,
 } from "../src/study.ts";
@@ -51,6 +52,27 @@ describe("dropOverlapping", () => {
     expect(dropOverlapping([...ev, { mint: "B", day: 110, amount: 1n, locks: 1 }]).map((e) => `${e.mint}${e.day}`)).toEqual([
       "A100", "B110", "A146", "A300",
     ]);
+  });
+});
+
+describe("selectStudyEvents", () => {
+  const ev = (day: number, amount: bigint) => ({ mint: "A", day, amount, locks: 1 });
+
+  it("lets a large cliff stand even when a tiny cliff came a few weeks earlier", () => {
+    // supply 1,000 whole tokens at 6 decimals; 1% is 10 tokens
+    const r = selectStudyEvents([ev(100, 1_000_000n), ev(120, 50_000_000n)], 6, 1_000, 0.01);
+    expect(r.kept.map((e) => e.day)).toEqual([120]);
+    expect(r).toMatchObject({ underShare: 1, overlapping: 0 });
+  });
+
+  it("still drops a material event that overlaps an earlier material one", () => {
+    const r = selectStudyEvents([ev(100, 20_000_000n), ev(120, 50_000_000n), ev(200, 10_000_000n)], 6, 1_000, 0.01);
+    expect(r.kept.map((e) => e.day)).toEqual([100, 200]);
+    expect(r).toMatchObject({ underShare: 0, overlapping: 1 });
+  });
+
+  it("measures nothing when the supply is unknown", () => {
+    expect(selectStudyEvents([ev(100, 1n)], 6, null, 0.01)).toMatchObject({ kept: [], underShare: 1 });
   });
 });
 

@@ -26,13 +26,13 @@ import {
   buildSchedules,
   cliffEvents,
   computeMetrics,
-  dropOverlapping,
   isExcluded,
   lockFromStreamflow,
   lockFromVestingEscrow,
   medianGap,
   placeboDays,
   seedFrom,
+  selectStudyEvents,
   summarize,
   windowReturns,
 } from "@overhang/core";
@@ -244,9 +244,8 @@ async function runStudy(
 ): Promise<StudyResult> {
   // only events whose whole after-window has already happened
   const allCliffs = cliffEvents(locks, now - BigInt(STUDY.postDays + 1) * D);
-  const events = dropOverlapping(allCliffs);
-  const eventMints = [...new Set(events.map((e) => e.mint))];
-  log(`study: ${allCliffs.length} cliff days, ${events.length} after removing overlaps, ${eventMints.length} tokens`);
+  const eventMints = [...new Set(allCliffs.map((e) => e.mint))];
+  log(`study: ${allCliffs.length} cliff days on ${eventMints.length} tokens`);
 
   const markets = await cg.tokenMarkets(eventMints, 24 * 3_600_000, true);
   const skipped: Record<string, number> = { no_market: 0, excluded: 0, missing_prices: 0, thin_trading: 0, too_small: 0 };
@@ -260,8 +259,8 @@ async function runStudy(
 
   const out: EventRow[] = [];
   const placebo: StudyResult["placebo"] = [];
-  const eventsByMint = new Map<string, typeof events>();
-  for (const e of events) (eventsByMint.get(e.mint) ?? eventsByMint.set(e.mint, []).get(e.mint)!).push(e);
+  const eventsByMint = new Map<string, typeof allCliffs>();
+  for (const e of allCliffs) (eventsByMint.get(e.mint) ?? eventsByMint.set(e.mint, []).get(e.mint)!).push(e);
 
   let done = 0;
   const perMint = await mapLimit([...eventsByMint], 8, async ([mint, evs]) => {
@@ -274,12 +273,13 @@ async function runStudy(
     if (!t) return { rows, plac, skips: (skip("no_market", evs.length), skips) };
     if (isExcluded(mint, t.coingeckoCoinId, excludedIds)) return { rows, plac, skips: (skip("excluded", evs.length), skips) };
     const supply = t.normalizedTotalSupply;
-    const material = evs.filter((e) => supply !== null && supply > 0 && ui(e.amount, t.decimals) / supply >= MIN_EVENT_SUPPLY_SHARE);
-    skip("under_1pct_of_supply", evs.length - material.length);
-    if (material.length === 0) return { rows, plac, skips };
+    const { kept: separate, underShare, overlapping } = selectStudyEvents(evs, t.decimals, supply, MIN_EVENT_SUPPLY_SHARE);
+    skip("under_1pct_of_supply", underShare);
+    skip("overlaps_earlier_event", overlapping);
+    if (separate.length === 0) return { rows, plac, skips };
 
     const bars = barsByDay(await cg.dailyCandles(mint, historyEnd));
-    for (const e of material) {
+    for (const e of separate) {
       const r = windowReturns(e.day, bars, solBars);
       if (typeof r === "string") {
         skip(r);
@@ -317,7 +317,7 @@ async function runStudy(
   return {
     generatedAt: new Date(Number(now) * 1000).toISOString(),
     params: { ...STUDY, minEventUsd: MIN_EVENT_USD, minEventSupplyShare: MIN_EVENT_SUPPLY_SHARE },
-    candidates: events.length,
+    candidates: allCliffs.length,
     skipped,
     events: out.sort((a, b) => b.day - a.day),
     placebo,

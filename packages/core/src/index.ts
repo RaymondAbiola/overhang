@@ -56,6 +56,7 @@ export {
   mulberry32,
   placeboDays,
   seedFrom,
+  selectStudyEvents,
   summarize,
   windowReturns,
   type CliffEvent,

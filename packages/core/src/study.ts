@@ -63,6 +63,22 @@ export function dropOverlapping(events: CliffEvent[], gap: number = STUDY.minGap
   return out;
 }
 
+// Picks the events a study should measure for one token: cliffs releasing at
+// least `minSupplyShare` of total supply, then the first of any overlapping run.
+// Materiality comes first so a small cliff cannot knock out a large one weeks later.
+export function selectStudyEvents(
+  events: CliffEvent[],
+  decimals: number,
+  totalSupply: number | null,
+  minSupplyShare: number,
+): { kept: CliffEvent[]; underShare: number; overlapping: number } {
+  const material = events.filter(
+    (e) => totalSupply !== null && totalSupply > 0 && Number(e.amount) / 10 ** decimals / totalSupply >= minSupplyShare,
+  );
+  const kept = dropOverlapping(material);
+  return { kept, underShare: events.length - material.length, overlapping: material.length - kept.length };
+}
+
 export interface WindowReturns {
   // log returns of the token minus log returns of SOL over the same days
   pre: number; // close(day-30) -> close(day-1)
