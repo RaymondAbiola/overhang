@@ -12,5 +12,9 @@
   },
   "dependencies": {
     "bs58": "6.0.0"
+  },
+  "devDependencies": {
+    "@streamflow/stream": "13.5.0",
+    "tsx": "4.23.15"
   }
 }

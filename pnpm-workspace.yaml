@@ -3,3 +3,7 @@ packages:
   - apps/*
 allowBuilds:
   esbuild: true
+  # optional native speedups pulled in by @solana/web3.js; the pure JS fallbacks are fine for tests
+  bigint-buffer: false
+  bufferutil: false
+  utf-8-validate: false
