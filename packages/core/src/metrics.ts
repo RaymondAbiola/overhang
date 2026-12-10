@@ -17,7 +17,7 @@ export interface MarketSnapshot {
 }
 
 export type Pressure = "heavy" | "notable" | "light";
-export type Flag = "no_price" | "thin_market" | "stale_price" | "value_exceeds_fdv";
+export type Flag = "no_price" | "thin_market" | "stale_price" | "value_exceeds_fdv" | "paper_price";
 
 export interface TokenMetrics {
   stillLockedUsd: number | null;
@@ -41,6 +41,9 @@ export interface TokenMetrics {
 export const THIN_LIQUIDITY_USD = 10_000;
 export const THIN_VOLUME_USD = 1_000;
 export const STALE_AFTER_DAYS = 7;
+// When a token's pools hold less than 1/1000 of its paper value (FDV), its price
+// is not something a holder could sell at, so dollar figures built on it are not shown as fact.
+export const PAPER_PRICE_RATIO = 1_000;
 
 export function pressureOf(daysOfVolume: number | null, liquidityShare: number | null): Pressure | null {
   if (daysOfVolume === null && liquidityShare === null) return null;
@@ -81,6 +84,10 @@ export function computeMetrics(s: TokenSchedule, m: MarketSnapshot, nowUnix: num
   // the price or decimals are wrong and the number must not be shown as fact
   if (stillLockedUsd !== null && m.fdvUsd !== null && m.fdvUsd > 0 && stillLockedUsd > m.fdvUsd * 1.01) {
     flags.push("value_exceeds_fdv");
+  }
+
+  if (m.fdvUsd !== null && m.liquidityUsd > 0 && m.fdvUsd / m.liquidityUsd > PAPER_PRICE_RATIO) {
+    flags.push("paper_price");
   }
 
   const daysOfVolume30 = ratio(next30dUsd, m.volume24hUsd);

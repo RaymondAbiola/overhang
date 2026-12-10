@@ -66,6 +66,11 @@ describe("computeMetrics", () => {
     expect(m.reliable).toBe(false);
   });
 
+  it("flags a paper price when pools hold under a thousandth of the token's paper value", () => {
+    expect(computeMetrics(schedule(), market({ fdvUsd: 20_000_001, liquidityUsd: 20_000 }), NOW).flags).toEqual(["paper_price"]);
+    expect(computeMetrics(schedule(), market({ fdvUsd: 20_000_000, liquidityUsd: 20_000 }), NOW).flags).toEqual([]);
+  });
+
   it("does not divide by zero volume or liquidity", () => {
     const m = computeMetrics(schedule(), market({ volume24hUsd: 0, liquidityUsd: 0 }), NOW);
     expect(m.daysOfVolume30).toBeNull();
