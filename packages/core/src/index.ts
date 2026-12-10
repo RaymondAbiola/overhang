@@ -21,3 +21,12 @@ export {
   vestingUnlocked,
   type VestingEscrow,
 } from "./jupiterLock.ts";
+export {
+  buildSchedules,
+  lockFromStreamflow,
+  lockFromVestingEscrow,
+  type DayRelease,
+  type Lock,
+  type LockSource,
+  type TokenSchedule,
+} from "./schedule.ts";
