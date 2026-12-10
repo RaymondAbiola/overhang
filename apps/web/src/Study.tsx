@@ -1,4 +1,5 @@
 import type { StudyResult } from "@overhang/core";
+import { CopyLink } from "./ViewLink";
 import { useData } from "./data";
 import {
   WINDOW_KEYS,
@@ -340,6 +341,7 @@ export default function Study() {
           Past cliff releases, compared with ordinary days for the same tokens.
           Both measured against SOL.
         </p>
+        <CopyLink />
       </header>
       {lead ? (
         <>

@@ -1,5 +1,5 @@
-import { useId, useMemo, useRef, useState } from "react";
-import type { Pressure, TokenRow } from "@overhang/core";
+import { useId, useRef, useState } from "react";
+import type { Pressure } from "@overhang/core";
 import {
   Attribution,
   Empty,
@@ -9,34 +9,34 @@ import {
   TokenIdentity,
 } from "./components";
 import { DAY, date, money, number } from "./lib";
-import { dailyReleases, largestReleaseDays } from "./timeline-data";
+import { largestReleaseDays } from "./timeline-data";
+import type { ReleaseDay } from "./timeline-data";
 
 const isoDate = (day: number) =>
   new Date(day * DAY * 1000).toISOString().slice(0, 10);
 
 export default function ReleaseTimeline({
-  tokens,
+  days,
   start,
   horizon,
   pressure,
+  selectedDay,
+  onSelectDay,
   loading,
   error,
   retry,
 }: {
-  tokens: TokenRow[];
+  days: ReleaseDay[];
   start: number;
   horizon: 7 | 30 | 90;
   pressure: Pressure | "all";
+  selectedDay: number;
+  onSelectDay: (day: number) => void;
   loading: boolean;
   error: Error | null;
   retry: () => void;
 }) {
-  const days = useMemo(
-    () => dailyReleases(tokens, start, horizon, pressure),
-    [tokens, start, horizon, pressure],
-  );
   const peaks = largestReleaseDays(days);
-  const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
   const selected =
     days.find((day) => day.day === selectedDay) ?? peaks[0] ?? days[0]!;
@@ -44,7 +44,7 @@ export default function ReleaseTimeline({
   const headingId = useId(),
     patternId = useId();
   const chooseDay = (day: number) => {
-    setSelectedDay(day);
+    onSelectDay(day);
     setShowAll(false);
   };
   const max = Math.max(...days.map((day) => day.usd), 1);

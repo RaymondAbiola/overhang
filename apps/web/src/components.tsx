@@ -2,6 +2,7 @@ import { createContext, useContext, useId, useState } from "react";
 import type { ReactNode } from "react";
 import type { Flag, Pressure, SnapshotSummary, TokenRow } from "@overhang/core";
 import { flagText, tokenHref } from "./lib";
+import { ViewLink } from "./ViewLink";
 
 export const SummaryContext = createContext<SnapshotSummary | null>(null);
 export function useSummary() {
@@ -128,13 +129,13 @@ export function TokenIdentity({
   token: Pick<TokenRow, "mint" | "symbol" | "name" | "imageUrl">;
 }) {
   return (
-    <a className="token-identity" href={tokenHref(token.mint)}>
+    <ViewLink className="token-identity" href={tokenHref(token.mint)}>
       <TokenAvatar token={token} />
       <span>
         <strong title={token.name}>{token.name}</strong>
         <small title={token.symbol}>{token.symbol}</small>
       </span>
-    </a>
+    </ViewLink>
   );
 }
 

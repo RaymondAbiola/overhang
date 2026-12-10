@@ -512,6 +512,8 @@ strong {
 }
 .dateline {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   font-size: 0.6875rem;
@@ -523,6 +525,35 @@ strong {
 .dateline time {
   color: var(--ink);
   margin-left: 10px;
+}
+.copy-view-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.copy-view-link .button {
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 0.75rem;
+}
+.copy-view-link input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}
+.copy-link-status:empty {
+  display: none;
+}
+.study-intro .copy-view-link {
+  margin-top: 20px;
+  justify-content: start;
+}
+.token-meta {
+  flex-wrap: wrap;
 }
 .small-dot {
   display: inline-block;
@@ -2492,7 +2523,7 @@ thead th button span {
   .filters {
     flex: 1;
   }
-  .dateline > span:last-child {
+  .dateline > span:last-of-type {
     max-width: 225px;
     text-align: right;
   }
@@ -2634,13 +2665,16 @@ thead th button span {
   .dateline > span {
     display: block;
   }
-  .dateline > span:last-child {
+  .dateline > span:last-of-type {
     max-width: none;
     text-align: left;
     margin-top: 4px;
   }
   .dateline time {
     margin-left: 6px;
+  }
+  .dateline .copy-view-link {
+    margin-top: 8px;
   }
   .workspace-toolbar {
     display: block;

@@ -1,3 +1,4 @@
+import { ViewLink } from "./ViewLink";
 import {
   Attribution,
   PressureBadge,
@@ -176,8 +177,9 @@ export default function Method() {
               {timestamp(Date.parse(summary.generatedAt) / 1000)}.
             </p>
             <p>
-              Read the <a href="#/study">study method and caveats</a> for the
-              historical comparison.
+              Read the{" "}
+              <ViewLink href="#/study">study method and caveats</ViewLink> for
+              the historical comparison.
             </p>
           </section>
         </div>
@@ -225,7 +227,7 @@ export default function Method() {
               Every number on this site comes from the published snapshot. The
               study includes downloadable event rows.
             </p>
-            <a href="#/study">Inspect the study →</a>
+            <ViewLink href="#/study">Inspect the study →</ViewLink>
           </div>
         </aside>
       </div>

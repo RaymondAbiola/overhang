@@ -18,6 +18,7 @@ The suggested editorial direction is retained: warm paper, Newsreader headlines,
 - Token lock tables initially show five rows. Expansion reveals all rows present in the snapshot, while preserving the disclosure when only the largest locks are included. An audit JSON download retains every included lock's funder, recipient, amount and timestamp alongside snapshot metadata; source and Explorer links remain available for verification.
 - Search includes unreliable tokens but never presents their dollar values as rankings. On detail pages, flagged figures have keyboard and tap-accessible explanations.
 - Hash routes keep deep links portable to GitHub Pages. Fonts are bundled locally. No analytics, wallet signing or transaction features are used.
+- Copy link on home, token and study includes validated view settings in the hash. Navigation carries the home window, pressure, ranking order and selected UTC date across views; token chart range is retained separately. Filter changes replace the current history entry without scrolling or remounting the page. Invalid, repeated and unknown parameters are ignored, and dates outside the current snapshot window fall back to the largest release date. Clipboard denial exposes a selectable URL. Links reopen against the current snapshot rather than freezing market data.
 - Wallet discovery uses Wallet Standard, with registration and account-change listeners. Any public address can also be looked up without a wallet.
 
 ## Browser review

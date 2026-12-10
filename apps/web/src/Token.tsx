@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CopyLink, useViewState, ViewLink } from "./ViewLink";
 import type { TokenDetail } from "@overhang/core";
 import { DataError, useData } from "./data";
 import PressureIndicator, { PressureKey } from "./PressureIndicator";
@@ -10,7 +11,7 @@ import {
   releaseSchedule,
   usableMarket,
 } from "./token-data";
-import type { ChartHorizon, ScheduleRow } from "./token-data";
+import type { ScheduleRow } from "./token-data";
 import {
   Arrow,
   Attribution,
@@ -147,7 +148,8 @@ const periodLabel = (row: ScheduleRow) =>
 function ReleaseChart({ detail }: { detail: TokenDetail }) {
   const summary = useSummary();
   const start = Math.floor(summary.asOfUnix / DAY);
-  const [horizon, setHorizon] = useState<ChartHorizon>(365);
+  const { state, update } = useViewState();
+  const horizon = state.chart;
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const { rows, width } = releaseSchedule(detail.year, start, horizon);
   const firstRelease = Math.max(
@@ -178,7 +180,7 @@ function ReleaseChart({ detail }: { detail: TokenDetail }) {
               key={days}
               aria-pressed={horizon === days}
               onClick={() => {
-                setHorizon(days);
+                update({ chart: days });
                 setSelectedDay(null);
               }}
             >
@@ -447,17 +449,17 @@ export default function Token({ mint }: { mint: string }) {
   )
     return (
       <>
-        <a className="back-link" href="#/">
+        <ViewLink className="back-link" href="#/">
           ← All unlocks
-        </a>
+        </ViewLink>
         <Empty title="Token not found">
           <p>
             This mint is not in the current snapshot. Search by name or paste
             another mint address on the unlocks page.
           </p>
-          <a className="button secondary" href="#/">
+          <ViewLink className="button secondary" href="#/">
             Find a token <Arrow />
-          </a>
+          </ViewLink>
         </Empty>
       </>
     );
@@ -476,9 +478,9 @@ export default function Token({ mint }: { mint: string }) {
     : detail.locks.slice(0, INITIAL_LOCK_ROWS);
   return (
     <>
-      <a className="back-link" href="#/">
+      <ViewLink className="back-link" href="#/">
         ← All unlocks
-      </a>
+      </ViewLink>
       <header className="token-header">
         <div className="token-title">
           <TokenAvatar token={token} />
@@ -499,6 +501,7 @@ export default function Token({ mint }: { mint: string }) {
       <div className="token-meta">
         <Attribution />
         <span>{timestamp(summary.asOfUnix)}</span>
+        <CopyLink />
       </div>
       <Flags flags={token.flags} />
       <section className="token-metrics" aria-label="Thirty-day market context">

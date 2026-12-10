@@ -8,6 +8,8 @@ import type {
 import { useData } from "./data";
 import PressureIndicator, { PressureKey } from "./PressureIndicator";
 import ReleaseTimeline from "./ReleaseTimeline";
+import { CopyLink, useViewState, ViewLink } from "./ViewLink";
+import { dailyReleases, largestReleaseDays } from "./timeline-data";
 import { heavyReason } from "./pressure-data";
 import {
   Arrow,
@@ -31,8 +33,6 @@ import {
   upcomingCliffs,
 } from "./home-data";
 import type { RankingSort, UpcomingCliff } from "./home-data";
-
-type Horizon = 7 | 30 | 90;
 
 function Search() {
   const [query, setQuery] = useState("");
@@ -80,7 +80,7 @@ function Search() {
                 {matches.length > 12 ? ", showing the first 12" : ""}
               </p>
               {matches.slice(0, 12).map((entry) => (
-                <a
+                <ViewLink
                   href={tokenHref(entry.m)}
                   key={entry.m}
                   className="search-result"
@@ -100,7 +100,7 @@ function Search() {
                       </small>
                     )}
                   </span>
-                </a>
+                </ViewLink>
               ))}
             </>
           ) : (
@@ -201,9 +201,9 @@ function OpeningRelease({
           )}
           <div className="opening-release-footer">
             <Attribution />
-            <a href={tokenHref(cliff.token.mint)}>
+            <ViewLink href={tokenHref(cliff.token.mint)}>
               View token <Arrow />
-            </a>
+            </ViewLink>
           </div>
         </>
       ) : (
@@ -222,10 +222,8 @@ function OpeningRelease({
 export default function Home() {
   const summary = useSummary();
   const resource = useData<TokenRow[]>("tokens.json");
-  const [horizon, setHorizon] = useState<Horizon>(30);
-  const [pressure, setPressure] = useState<Pressure | "all">("all");
-  const [sort, setSort] = useState<RankingSort>("usd");
-  const [ascending, setAscending] = useState(false);
+  const { state, update } = useViewState();
+  const { horizon, pressure, sort, ascending } = state;
   const [limit, setLimit] = useState(15);
   const [cliffLimit, setCliffLimit] = useState(6);
   const start = Math.floor(summary.asOfUnix / DAY);
@@ -233,6 +231,11 @@ export default function Home() {
     () => (resource.data ?? []).filter((token) => token.reliable),
     [resource.data],
   );
+  const days = useMemo(
+    () => dailyReleases(tokens, start, horizon, pressure),
+    [tokens, start, horizon, pressure],
+  );
+  const selectedDay = state.day ?? largestReleaseDays(days)[0]?.day ?? start;
   const rows = useMemo(
     () => rankedTokens(tokens, start, horizon, pressure, sort, ascending),
     [tokens, start, horizon, pressure, sort, ascending],
@@ -246,8 +249,7 @@ export default function Home() {
     [tokens, start],
   );
   const sortBy = (key: RankingSort) => {
-    setAscending(sort === key ? !ascending : false);
-    setSort(key);
+    update({ sort: key, ascending: sort === key ? !ascending : false });
     setLimit(15);
   };
   const heading = (label: string, key: RankingSort) => (
@@ -288,9 +290,9 @@ export default function Home() {
           </p>
           <p className="hero-pressure">
             <strong>{number(summary.headline.tokensHeavy)}</strong> tokens face{" "}
-            <a href="#/method">
+            <ViewLink href="#/method">
               heavy 30-day pressure <Arrow diagonal />
-            </a>
+            </ViewLink>
           </p>
           <p className="muted hero-note">
             At snapshot prices. An unlock does not imply a sale.
@@ -316,6 +318,7 @@ export default function Home() {
           <span className="small-dot" aria-hidden="true" /> Updated every 6
           hours
         </span>
+        <CopyLink day={resource.data ? selectedDay : undefined} />
       </div>
       <section className="workspace-section">
         <div className="workspace-toolbar">
@@ -327,7 +330,7 @@ export default function Home() {
                   key={days}
                   aria-pressed={horizon === days}
                   onClick={() => {
-                    setHorizon(days);
+                    update({ horizon: days, day: null });
                     setLimit(15);
                     setCliffLimit(6);
                   }}
@@ -341,7 +344,10 @@ export default function Home() {
               <select
                 value={pressure}
                 onChange={(event) => {
-                  setPressure(event.target.value as Pressure | "all");
+                  update({
+                    pressure: event.target.value as Pressure | "all",
+                    day: null,
+                  });
                   setLimit(15);
                   setCliffLimit(6);
                 }}
@@ -357,10 +363,12 @@ export default function Home() {
         </div>
         <ReleaseTimeline
           key={`${start}-${horizon}-${pressure}`}
-          tokens={tokens}
+          days={days}
           start={start}
           horizon={horizon}
           pressure={pressure}
+          selectedDay={selectedDay}
+          onSelectDay={(day) => update({ day })}
           loading={resource.loading}
           error={resource.error}
           retry={resource.retry}
@@ -400,13 +408,13 @@ export default function Home() {
                           {number(row.cliff)} {row.token.symbol}
                         </small>
                       </div>
-                      <a
+                      <ViewLink
                         className="row-arrow"
                         href={tokenHref(row.token.mint)}
                         aria-label={`View ${row.token.name} unlock`}
                       >
                         <Arrow />
-                      </a>
+                      </ViewLink>
                     </div>
                   ))}
                 </div>
@@ -460,9 +468,9 @@ export default function Home() {
                 </dd>
               </div>
             </dl>
-            <a className="text-link" href="#/method">
+            <ViewLink className="text-link" href="#/method">
               How we measure pressure <Arrow />
-            </a>
+            </ViewLink>
           </aside>
         </div>
       </section>
@@ -492,8 +500,7 @@ export default function Home() {
                 sort === preset.sort && ascending === preset.ascending
               }
               onClick={() => {
-                setSort(preset.sort);
-                setAscending(preset.ascending);
+                update({ sort: preset.sort, ascending: preset.ascending });
                 setLimit(15);
               }}
             >
@@ -616,13 +623,13 @@ export default function Home() {
           </Empty>
         )}
       </section>
-      <a className="study-strip" href="#/study">
+      <ViewLink className="study-strip" href="#/study">
         <span className="eyebrow">The research</span>
         <span>What happened after past unlocks?</span>
         <span className="strip-link">
           Explore the study <Arrow />
         </span>
-      </a>
+      </ViewLink>
     </>
   );
 }
