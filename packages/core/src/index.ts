@@ -30,3 +30,17 @@ export {
   type LockSource,
   type TokenSchedule,
 } from "./schedule.ts";
+export {
+  EXCLUDED_CATEGORIES,
+  NATIVE_SOL_MINT,
+  STALE_AFTER_DAYS,
+  THIN_LIQUIDITY_USD,
+  THIN_VOLUME_USD,
+  computeMetrics,
+  isExcluded,
+  pressureOf,
+  type Flag,
+  type MarketSnapshot,
+  type Pressure,
+  type TokenMetrics,
+} from "./metrics.ts";

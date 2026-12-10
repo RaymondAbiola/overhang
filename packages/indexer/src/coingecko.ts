@@ -17,7 +17,10 @@ export interface TokenMarket {
   liquidityUsd: number;
   fdvUsd: number | null;
   marketCapUsd: number | null;
+  // raw base units, as Coingecko returns it
   totalSupply: string;
+  // decimal-adjusted; Coingecko's FDV is price times this
+  normalizedTotalSupply: number | null;
   coingeckoCoinId: string | null;
   lastTradeAt: string | null;
 }
@@ -137,6 +140,7 @@ export class CoingeckoData {
           fdvUsd: num(a.fdv_usd),
           marketCapUsd: num(a.market_cap_usd),
           totalSupply: a.total_supply,
+          normalizedTotalSupply: num(a.normalized_total_supply),
           coingeckoCoinId: a.coingecko_coin_id,
           lastTradeAt: a.last_trade_timestamp ?? null,
         });
