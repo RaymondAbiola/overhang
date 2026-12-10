@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TokenRow } from "@overhang/core";
+import { rankingPage } from "./use-phone";
 import {
   bucketDays,
   calendarFile,
@@ -137,5 +138,12 @@ describe("pressure ratio formatting", () => {
   it("shows liquidity share as a percentage up to 100% and a multiple beyond it", () => {
     expect(liquidityShare(0.892)).toBe(percent(0.892));
     expect(liquidityShare(47.084)).toBe(`${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(47.084)}×`);
+  });
+});
+
+describe("ranking page size", () => {
+  it("starts phones on fewer, taller cards and desktops on the full table", () => {
+    expect(rankingPage(true)).toEqual({ first: 5, more: 10 });
+    expect(rankingPage(false)).toEqual({ first: 15, more: 30 });
   });
 });

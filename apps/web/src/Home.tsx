@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   Pressure,
   SearchEntry,
   TokenDetail,
   TokenRow,
 } from "@overhang/core";
+import { rankingPage, useIsPhone } from "./use-phone";
 import { useData } from "./data";
 import PressureIndicator, { PressureKey } from "./PressureIndicator";
 import ReleaseTimeline from "./ReleaseTimeline";
@@ -228,7 +229,11 @@ export default function Home() {
   const resource = useData<TokenRow[]>("tokens.json");
   const { state, update } = useViewState();
   const { horizon, pressure, sort, ascending } = state;
-  const [limit, setLimit] = useState(15);
+  const phone = useIsPhone();
+  const page = rankingPage(phone);
+  const [limit, setLimit] = useState(page.first);
+  // crossing the breakpoint (rotating a phone, resizing) starts the list over at the right size
+  useEffect(() => setLimit(page.first), [page.first]);
   const [cliffLimit, setCliffLimit] = useState(6);
   const start = Math.floor(summary.asOfUnix / DAY);
   const tokens = useMemo(
@@ -254,7 +259,7 @@ export default function Home() {
   );
   const sortBy = (key: RankingSort) => {
     update({ sort: key, ascending: sort === key ? !ascending : false });
-    setLimit(15);
+    setLimit(page.first);
   };
   const heading = (label: string, key: RankingSort) => (
     <th
@@ -335,7 +340,7 @@ export default function Home() {
                   aria-pressed={horizon === days}
                   onClick={() => {
                     update({ horizon: days, day: null });
-                    setLimit(15);
+                    setLimit(page.first);
                     setCliffLimit(6);
                   }}
                 >
@@ -352,7 +357,7 @@ export default function Home() {
                     pressure: event.target.value as Pressure | "all",
                     day: null,
                   });
-                  setLimit(15);
+                  setLimit(page.first);
                   setCliffLimit(6);
                 }}
               >
@@ -505,7 +510,7 @@ export default function Home() {
               }
               onClick={() => {
                 update({ sort: preset.sort, ascending: preset.ascending });
-                setLimit(15);
+                setLimit(page.first);
               }}
             >
               {preset.label}
@@ -613,7 +618,7 @@ export default function Home() {
             {rows.length > limit && (
               <button
                 className="button secondary more-button"
-                onClick={() => setLimit(limit + 30)}
+                onClick={() => setLimit(limit + page.more)}
               >
                 Show more tokens ({number(rows.length - limit)}) <Arrow />
               </button>
