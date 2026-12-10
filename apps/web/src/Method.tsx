@@ -161,6 +161,14 @@ export default function Method() {
               a release does not prove a sale.
             </p>
             <p>
+              Dates are shown exactly as the lock contracts store them. Some
+              locks release decades from now and are effectively permanent; a
+              few carry cliff dates near 1970, which are data errors and are
+              left out of the study. Price history for most Solana pools in the
+              Coingecko API starts in 2026, so the study mostly measures unlocks
+              from mid 2026 onward.
+            </p>
+            <p>
               The calendar and rankings cover the snapshot’s next{" "}
               {number(summary.horizonDays)} days. Token schedules extend to 365
               days. Detail files contain at most 250 of a token’s largest locks;
