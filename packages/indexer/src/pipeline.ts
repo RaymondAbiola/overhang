@@ -274,8 +274,6 @@ async function runStudy(
     ]),
   );
   log(`study: SOL benchmark has ${solBars.size} daily closes`);
-  const cliffDaysByMint = new Map<string, number[]>();
-  for (const c of allCliffs) (cliffDaysByMint.get(c.mint) ?? cliffDaysByMint.set(c.mint, []).get(c.mint)!).push(c.day);
 
   const out: EventRow[] = [];
   const placebo: StudyResult["placebo"] = [];
@@ -300,7 +298,7 @@ async function runStudy(
     if (!t) return { rows, plac, skips: (skip("no_market", evs.length), skips) };
     if (isExcluded(mint, t.coingeckoCoinId, excludedIds)) return { rows, plac, skips: (skip("excluded", evs.length), skips) };
     const supply = t.normalizedTotalSupply;
-    const { kept: separate, underShare, overlapping } = selectStudyEvents(evs, t.decimals, supply, MIN_EVENT_SUPPLY_SHARE);
+    const { kept: separate, material, underShare, overlapping } = selectStudyEvents(evs, t.decimals, supply, MIN_EVENT_SUPPLY_SHARE);
     skip("under_1pct_of_supply", underShare);
     skip("overlaps_earlier_event", overlapping);
     if (separate.length === 0) return { rows, plac, skips };
@@ -334,7 +332,9 @@ async function runStudy(
       });
     }
     if (rows.length > 0) {
-      for (const d of placeboDays(mint, bars, cliffDaysByMint.get(mint) ?? [])) {
+      // ordinary days are those well away from any material cliff; releases under
+      // 1% of supply count as ordinary market life, the same line that defines an event
+      for (const d of placeboDays(mint, bars, material.map((e) => e.day))) {
         const r = windowReturns(d, bars, solBars);
         if (typeof r !== "string") plac.push({ mint, day: d, pre: r.pre, post: r.post, full: r.full });
       }

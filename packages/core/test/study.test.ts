@@ -63,6 +63,7 @@ describe("selectStudyEvents", () => {
     const r = selectStudyEvents([ev(100, 1_000_000n), ev(120, 50_000_000n)], 6, 1_000, 0.01);
     expect(r.kept.map((e) => e.day)).toEqual([120]);
     expect(r).toMatchObject({ underShare: 1, overlapping: 0 });
+    expect(r.material.map((e) => e.day)).toEqual([120]);
   });
 
   it("still drops a material event that overlaps an earlier material one", () => {

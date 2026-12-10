@@ -71,12 +71,12 @@ export function selectStudyEvents(
   decimals: number,
   totalSupply: number | null,
   minSupplyShare: number,
-): { kept: CliffEvent[]; underShare: number; overlapping: number } {
+): { kept: CliffEvent[]; material: CliffEvent[]; underShare: number; overlapping: number } {
   const material = events.filter(
     (e) => totalSupply !== null && totalSupply > 0 && Number(e.amount) / 10 ** decimals / totalSupply >= minSupplyShare,
   );
   const kept = dropOverlapping(material);
-  return { kept, underShare: events.length - material.length, overlapping: material.length - kept.length };
+  return { kept, material, underShare: events.length - material.length, overlapping: material.length - kept.length };
 }
 
 export interface WindowReturns {
