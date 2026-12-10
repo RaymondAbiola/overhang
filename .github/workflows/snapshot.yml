@@ -37,7 +37,11 @@ jobs:
         with:
           path: .data/cache
           key: coingecko-${{ steps.week.outputs.week }}-${{ github.run_id }}
-          restore-keys: coingecko-${{ steps.week.outputs.week }}-
+          # fall back to last week's cache: entries carry their own expiry, so a new
+          # week refetches only what is stale instead of starting cold
+          restore-keys: |
+            coingecko-${{ steps.week.outputs.week }}-
+            coingecko-
 
       # the key is given to this one step only, never to third-party actions
       - name: Build snapshot
