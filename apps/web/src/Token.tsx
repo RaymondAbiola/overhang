@@ -2,6 +2,14 @@ import { useState } from "react";
 import type { TokenDetail } from "@overhang/core";
 import { DataError, useData } from "./data";
 import {
+  INITIAL_LOCK_ROWS,
+  MIN_RELEASE_USD,
+  nextMeaningfulRelease,
+  releaseSchedule,
+  usableMarket,
+} from "./token-data";
+import type { ChartHorizon, ScheduleRow } from "./token-data";
+import {
   Arrow,
   Attribution,
   Empty,
@@ -15,22 +23,22 @@ import {
   useSummary,
 } from "./components";
 import {
-  DAY,
-  bucketDays,
   calendarFile,
   compact,
   csv,
   date,
+  DAY,
   download,
   explorerLink,
-  sourceLink,
   flagText,
   isSolanaAddress,
+  liquidityShare,
   money,
   number,
-  percent,
   price,
+  ratio,
   short,
+  sourceLink,
   timestamp,
 } from "./lib";
 
@@ -65,17 +73,121 @@ function Copy({ address }: { address: string }) {
   );
 }
 
+function ReleaseTakeaway({ detail }: { detail: TokenDetail }) {
+  const summary = useSummary();
+  const next = nextMeaningfulRelease(
+    detail,
+    Math.floor(summary.asOfUnix / DAY),
+  );
+  const token = detail.token;
+  return (
+    <aside
+      className="token-release-takeaway"
+      aria-label="Next meaningful release"
+    >
+      <p className="eyebrow">Next meaningful release</p>
+      {next ? (
+        <>
+          <div className="token-release-heading">
+            <h2>
+              {date(next.day)} <span className="quiet-label">UTC</span>
+            </h2>
+            <p>
+              {number(next.amount)} {token.symbol} scheduled
+            </p>
+          </div>
+          <dl className="token-release-scale">
+            <div>
+              <dt>days of trading volume</dt>
+              <dd>{ratio(next.daysOfVolume)}</dd>
+            </div>
+            <div>
+              <dt>the liquidity in its pools</dt>
+              <dd>
+                {next.liquidityMultiple == null
+                  ? "Not available"
+                  : `${ratio(next.liquidityMultiple)}×`}
+              </dd>
+            </div>
+          </dl>
+          <p className="token-release-price">
+            {money(next.usd)} at the snapshot price.
+          </p>
+          {next.exceedsLiquidity && (
+            <p className="token-release-caveat">
+              Its pools hold {money(token.liquidityUsd)}, so a sale this size
+              could not happen at this price.
+            </p>
+          )}
+          <p className="token-release-rule">
+            First UTC day in the next year with at least{" "}
+            {money(MIN_RELEASE_USD)} of cliff and gradual releases combined. An
+            unlock does not imply a sale.
+          </p>
+        </>
+      ) : (
+        <p>
+          {usableMarket(token)
+            ? `No daily release of ${money(MIN_RELEASE_USD)} or more in the next year at the snapshot price. Smaller releases, if scheduled, appear below.`
+            : "Market context is unavailable because this token does not have reliable, unflagged pricing. The schedule below shows token amounts."}
+        </p>
+      )}
+      <Attribution />
+    </aside>
+  );
+}
+
+const periodLabel = (row: ScheduleRow) =>
+  row.day === row.endDay
+    ? `${date(row.day)} UTC`
+    : `${date(row.day)} to ${date(row.endDay)} UTC`;
+
 function ReleaseChart({ detail }: { detail: TokenDetail }) {
   const summary = useSummary();
   const start = Math.floor(summary.asOfUnix / DAY);
-  const rows = bucketDays(detail.year, start, 365, 7);
+  const [horizon, setHorizon] = useState<ChartHorizon>(365);
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const { rows, width } = releaseSchedule(detail.year, start, horizon);
+  const firstRelease = Math.max(
+    0,
+    rows.findIndex((row) => row.cliff + row.linear > 0),
+  );
+  const chosen =
+    selectedDay == null
+      ? -1
+      : rows.findIndex(
+          (row) => row.day <= selectedDay && row.endDay >= selectedDay,
+        );
+  const index = chosen < 0 ? firstRelease : chosen;
+  const selected = rows[index]!;
   const max = Math.max(...rows.map((row) => row.cliff + row.linear), 1);
-  const plot = { left: 62, right: 920, top: 28, bottom: 216 };
-  const step = (plot.right - plot.left) / rows.length;
-  const height = plot.bottom - plot.top;
+  const step = 96 / rows.length;
   const flags = detail.token.flags.map((flag) => flagText[flag]).join(" ");
+  const hasReleases = rows.some((row) => row.cliff + row.linear > 0);
   return (
-    <figure className="chart-figure">
+    <figure
+      className="chart-figure token-schedule-chart"
+      aria-label="Token release schedule"
+    >
+      <div className="release-chart-toolbar">
+        <div className="segmented" role="group" aria-label="Chart date range">
+          {([30, 90, 365] as const).map((days) => (
+            <button
+              key={days}
+              aria-pressed={horizon === days}
+              onClick={() => {
+                setHorizon(days);
+                setSelectedDay(null);
+              }}
+            >
+              {days} days
+            </button>
+          ))}
+        </div>
+        <span className="quiet-label">
+          {date(start)} to {date(start + horizon - 1)} UTC
+        </span>
+      </div>
       <div className="chart-legend">
         <span>
           <i className="legend-cliff" /> Cliff release
@@ -83,109 +195,211 @@ function ReleaseChart({ detail }: { detail: TokenDetail }) {
         <span>
           <i className="legend-linear" /> Gradual release
         </span>
-        <span className="legend-unit">{detail.token.symbol} per week</span>
+        <span className="legend-unit">
+          {detail.token.symbol} per {width === 1 ? "day" : "week"}
+        </span>
       </div>
-      {detail.year.some((row) => row.cliff + row.linear > 0) ? (
+      {hasReleases ? (
         <>
-          <svg
-            className="release-chart"
-            role="img"
-            aria-label={`Scheduled ${detail.token.symbol} releases for the next 365 days, grouped by week. ${flags} A complete table follows.`}
-            viewBox="0 0 940 260"
-          >
-            {[0, 0.5, 1].map((fraction) => (
-              <g key={fraction}>
+          <div className="release-plot">
+            <div className="release-y-axis">
+              <span>
+                <Value token={detail.token}>{compact(max)}</Value>
+              </span>
+              <span>
+                <Value token={detail.token}>{compact(max / 2)}</Value>
+              </span>
+              <span>0</span>
+            </div>
+            <svg
+              className="release-chart"
+              width="100%"
+              height="200"
+              role="img"
+              aria-label={`Scheduled ${detail.token.symbol} releases for the next ${horizon} days, grouped by ${width === 1 ? "day" : "week"}. ${flags} Use the controls below for exact values.`}
+              onPointerDown={(event) => {
+                const bounds = event.currentTarget.getBoundingClientRect();
+                const point =
+                  ((event.clientX - bounds.left) / bounds.width) * 100;
+                const picked = Math.max(
+                  0,
+                  Math.min(rows.length - 1, Math.floor((point - 2) / step)),
+                );
+                setSelectedDay(rows[picked]!.day);
+              }}
+            >
+              {[0, 0.5, 1].map((fraction) => (
                 <line
-                  x1={plot.left}
-                  x2={plot.right}
-                  y1={plot.bottom - fraction * height}
-                  y2={plot.bottom - fraction * height}
+                  key={fraction}
+                  x1="2%"
+                  x2="98%"
+                  y1={188 - fraction * 176}
+                  y2={188 - fraction * 176}
                   className="chart-grid"
                 />
-                <text
-                  x={plot.left - 12}
-                  y={plot.bottom - fraction * height + 4}
-                  textAnchor="end"
-                >
-                  {compact(max * fraction)}
-                </text>
-              </g>
-            ))}
-            {rows.map((row, index) => (
-              <g key={row.day}>
-                <title>
-                  {date(row.day)} UTC: {number(row.cliff)} cliff,{" "}
-                  {number(row.linear)} gradual. {flags}
-                </title>
-                <rect
-                  x={plot.left + index * step + 1}
-                  y={plot.bottom - (row.linear / max) * height}
-                  width={step - 3}
-                  height={(row.linear / max) * height}
-                  fill="#c9b79c"
-                />
-                <rect
-                  x={plot.left + index * step + 1}
-                  y={plot.bottom - ((row.linear + row.cliff) / max) * height}
-                  width={step - 3}
-                  height={(row.cliff / max) * height}
-                  fill="#a8321e"
-                />
-              </g>
-            ))}
-            {[0, 13, 26, 39, 52].map((index) => (
-              <text
-                key={index}
-                x={plot.left + index * step}
-                y={246}
-                textAnchor={index === 52 ? "end" : "start"}
-              >
-                {date(start + index * 7, { day: undefined, year: undefined })}
-              </text>
-            ))}
-          </svg>
-          <details className="chart-table">
-            <summary>Read the release schedule as a table</summary>
-            <div
-              className="table-container"
-              tabIndex={0}
-              role="region"
-              aria-label="Token schedule data table"
-            >
-              <table>
-                <caption>Weekly token amounts. All dates are UTC.</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Week of</th>
-                    <th scope="col">Cliff</th>
-                    <th scope="col">Gradual</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.day}>
-                      <th scope="row">{date(row.day)}</th>
-                      <td>
-                        <Value token={detail.token}>{number(row.cliff)}</Value>
-                      </td>
-                      <td>
-                        <Value token={detail.token}>{number(row.linear)}</Value>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              ))}
+              <rect
+                x={`${2 + index * step}%`}
+                y="4"
+                width={`${step}%`}
+                height="184"
+                fill="#e7e1d5"
+              />
+              {rows.map((row, i) => (
+                <g key={row.day}>
+                  <rect
+                    x={`${2 + i * step + step * 0.12}%`}
+                    y={188 - (row.linear / max) * 176}
+                    width={`${step * 0.76}%`}
+                    height={(row.linear / max) * 176}
+                    fill="#c9b79c"
+                  />
+                  <rect
+                    x={`${2 + i * step + step * 0.12}%`}
+                    y={188 - ((row.linear + row.cliff) / max) * 176}
+                    width={`${step * 0.76}%`}
+                    height={(row.cliff / max) * 176}
+                    fill="#a8321e"
+                  />
+                </g>
+              ))}
+              <line
+                x1={`${2 + (index + 0.5) * step}%`}
+                x2={`${2 + (index + 0.5) * step}%`}
+                y1="4"
+                y2="188"
+                stroke="#1c1b19"
+                strokeDasharray="3 3"
+              />
+            </svg>
+            <div className="release-x-axis" aria-hidden="true">
+              <span>{date(start, { year: undefined })}</span>
+              <span>
+                {date(start + Math.floor(horizon / 2), { year: undefined })}
+              </span>
+              <span>{date(start + horizon - 1, { year: undefined })}</span>
             </div>
-          </details>
+          </div>
+          <p className="release-chart-help">
+            Tap a bar or use the controls to inspect a release window.
+          </p>
+          <div
+            className="release-readout"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <p>{periodLabel(selected)}</p>
+            <dl>
+              <div>
+                <dt>Cliff</dt>
+                <dd>
+                  <Value token={detail.token}>{number(selected.cliff)}</Value>
+                </dd>
+              </div>
+              <div>
+                <dt>Gradual</dt>
+                <dd>
+                  <Value token={detail.token}>{number(selected.linear)}</Value>
+                </dd>
+              </div>
+              <div>
+                <dt>Total {detail.token.symbol}</dt>
+                <dd>
+                  <Value token={detail.token}>
+                    {number(selected.cliff + selected.linear)}
+                  </Value>
+                </dd>
+              </div>
+            </dl>
+          </div>
+          <div className="release-explorer">
+            <button
+              className="button secondary"
+              aria-label="Previous release window"
+              disabled={index === 0}
+              onClick={() => setSelectedDay(rows[index - 1]!.day)}
+            >
+              ← Previous
+            </button>
+            <label>
+              <span className="sr-only">Release window</span>
+              <input
+                type="range"
+                min="0"
+                max={rows.length - 1}
+                step="1"
+                value={index}
+                aria-valuetext={`${periodLabel(selected)}: ${number(selected.cliff)} cliff, ${number(selected.linear)} gradual ${detail.token.symbol}. ${flags}`}
+                onChange={(event) =>
+                  setSelectedDay(rows[Number(event.target.value)]!.day)
+                }
+              />
+            </label>
+            <button
+              className="button secondary"
+              aria-label="Next release window"
+              disabled={index === rows.length - 1}
+              onClick={() => setSelectedDay(rows[index + 1]!.day)}
+            >
+              Next →
+            </button>
+          </div>
         </>
       ) : (
-        <Empty title="No releases scheduled in the next year">
-          <p>Tokens may remain locked beyond this window.</p>
+        <Empty title={`No releases scheduled in the next ${horizon} days`}>
+          <p>
+            {horizon < 365
+              ? "Choose a longer view or inspect the lock accounts below."
+              : "Tokens may remain locked beyond this window. Inspect the lock accounts below."}
+          </p>
         </Empty>
       )}
+      <details className="chart-table">
+        <summary>Read the release schedule as a table</summary>
+        <div
+          className="table-container"
+          tabIndex={0}
+          role="region"
+          aria-label="Token schedule data table"
+        >
+          <table>
+            <caption>
+              {width === 1 ? "Daily" : "Weekly"} token amounts. All dates are
+              UTC.
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{width === 1 ? "Date" : "Period"}</th>
+                <th scope="col">Cliff</th>
+                <th scope="col">Gradual</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.day}>
+                  <th scope="row">
+                    {row.day === row.endDay
+                      ? date(row.day)
+                      : `${date(row.day)} to ${date(row.endDay)}`}
+                  </th>
+                  <td>
+                    <Value token={detail.token}>{number(row.cliff)}</Value>
+                  </td>
+                  <td>
+                    <Value token={detail.token}>{number(row.linear)}</Value>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
       <figcaption>
-        Scheduled whole tokens, grouped into seven-day windows from the snapshot
-        date. The final window may be shorter. {flags} <Attribution />
+        Scheduled whole tokens in {width === 1 ? "daily" : "seven-day"} windows
+        from the snapshot date.
+        {width === 7 && " The final window may be shorter."} {flags}{" "}
+        <Attribution />
       </figcaption>
       <button
         className="text-button"
@@ -193,18 +407,28 @@ function ReleaseChart({ detail }: { detail: TokenDetail }) {
           download(
             csv(
               rows.map((row) => ({
-                week_start_utc: date(row.day),
+                period_start_utc: new Date(row.day * DAY * 1000)
+                  .toISOString()
+                  .slice(0, 10),
+                period_end_utc: new Date(row.endDay * DAY * 1000)
+                  .toISOString()
+                  .slice(0, 10),
                 cliff_tokens: row.cliff,
                 gradual_tokens: row.linear,
               })),
-              ["week_start_utc", "cliff_tokens", "gradual_tokens"],
+              [
+                "period_start_utc",
+                "period_end_utc",
+                "cliff_tokens",
+                "gradual_tokens",
+              ],
             ),
-            `${detail.token.mint}-releases.csv`,
+            `${detail.token.mint}-${horizon}d-releases.csv`,
             "text/csv;charset=utf-8",
           )
         }
       >
-        Download schedule CSV <span aria-hidden="true">↓</span>
+        Download {horizon}-day schedule CSV <span aria-hidden="true">↓</span>
       </button>
     </figure>
   );
@@ -214,7 +438,7 @@ export default function Token({ mint }: { mint: string }) {
   const summary = useSummary();
   const valid = isSolanaAddress(mint);
   const resource = useData<TokenDetail>(valid ? `token/${mint}.json` : null);
-  const [limit, setLimit] = useState(20);
+  const [expandedLocks, setExpandedLocks] = useState(false);
   if (
     !valid ||
     (resource.error instanceof DataError && resource.error.status === 404)
@@ -245,7 +469,9 @@ export default function Token({ mint }: { mint: string }) {
   const next = detail.year.find(
     (row) => row.day >= Math.floor(summary.asOfUnix / DAY) && row.cliff > 0,
   );
-  const locks = detail.locks.slice(0, limit);
+  const locks = expandedLocks
+    ? detail.locks
+    : detail.locks.slice(0, INITIAL_LOCK_ROWS);
   return (
     <>
       <a className="back-link" href="#/">
@@ -295,7 +521,7 @@ export default function Token({ mint }: { mint: string }) {
         <article>
           <p className="eyebrow">Share of liquidity</p>
           <strong>
-            <Value token={token}>{percent(token.liquidityShare30)}</Value>
+            <Value token={token}>{liquidityShare(token.liquidityShare30)}</Value>
           </strong>
           <p>The next 30 days of unlocks divided by all pool liquidity.</p>
         </article>
@@ -313,8 +539,9 @@ export default function Token({ mint }: { mint: string }) {
       </section>
       <Attribution />
       <section className="section-spaced">
-        <SectionHeading eyebrow="The schedule" title="A year of supply">
-          <span className="quiet-label">Next 365 days · UTC dates</span>
+        <ReleaseTakeaway detail={detail} />
+        <SectionHeading eyebrow="The schedule" title="Supply over time">
+          <span className="quiet-label">Up to a year ahead · UTC dates</span>
         </SectionHeading>
         <ReleaseChart detail={detail} />
       </section>
@@ -374,7 +601,8 @@ export default function Token({ mint }: { mint: string }) {
               className="table-container"
               tabIndex={0}
               role="region"
-              aria-label="Token schedule data table"
+              aria-label="Lock account audit"
+              id="token-lock-audit"
             >
               <table className="locks-table responsive-table">
                 <caption className="sr-only">
@@ -413,7 +641,7 @@ export default function Token({ mint }: { mint: string }) {
                           href={explorerLink(lock.id)}
                           target="_blank"
                           rel="noreferrer"
-                          aria-label={`Lock account ${lock.id} on Solana Explorer`}
+                          aria-label={`${short(lock.id)} on Solana Explorer. Full lock account ${lock.id}`}
                         >
                           <small>{short(lock.id)}</small>
                         </a>
@@ -437,7 +665,9 @@ export default function Token({ mint }: { mint: string }) {
                           <>
                             {date(lock.nextRelease.time / DAY)}
                             <small className="block muted">
-                              <Value token={token}>{number(lock.nextRelease.amount)}</Value>
+                              <Value token={token}>
+                                {number(lock.nextRelease.amount)}
+                              </Value>
                             </small>
                           </>
                         ) : (
@@ -452,14 +682,48 @@ export default function Token({ mint }: { mint: string }) {
                 </tbody>
               </table>
             </div>
-            {detail.locks.length > limit && (
+            <div className="lock-audit-actions">
+              {detail.locks.length > INITIAL_LOCK_ROWS && (
+                <button
+                  className="button secondary"
+                  aria-expanded={expandedLocks}
+                  aria-controls="token-lock-audit"
+                  onClick={() => setExpandedLocks((value) => !value)}
+                >
+                  {expandedLocks
+                    ? "Show fewer locks"
+                    : `Show all ${number(detail.locks.length)} snapshot locks`}{" "}
+                  <Arrow />
+                </button>
+              )}
               <button
-                className="button secondary more-button"
-                onClick={() => setLimit(limit + 50)}
+                className="text-button"
+                onClick={() =>
+                  download(
+                    JSON.stringify(
+                      {
+                        mint: token.mint,
+                        generatedAt: summary.generatedAt,
+                        asOfUnix: summary.asOfUnix,
+                        locksTotal: detail.locksTotal,
+                        locksIncluded: detail.locks.length,
+                        locks: detail.locks,
+                      },
+                      null,
+                      2,
+                    ),
+                    `${token.mint}-lock-audit.json`,
+                    "application/json",
+                  )
+                }
               >
-                Show more locks <Arrow />
+                Download lock audit JSON <span aria-hidden="true">↓</span>
               </button>
-            )}
+              <span className="quiet-label">
+                Showing {number(locks.length)} of {number(detail.locks.length)}{" "}
+                snapshot rows
+              </span>
+            </div>
           </>
         ) : (
           <Empty title="No lock accounts in this snapshot">

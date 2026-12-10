@@ -18,12 +18,13 @@ import {
   useSummary,
 } from "./components";
 import {
-  DAY,
   date,
+  DAY,
+  liquidityShare,
   metrics,
   money,
   number,
-  percent,
+  ratio,
   timestamp,
   tokenHref,
 } from "./lib";
@@ -175,13 +176,13 @@ function OpeningRelease({
             <div className="opening-release-lead">
               <dt>days of trading volume</dt>
               <dd title={`${number(cliff.daysOfVolume, 1)} days`}>
-                {number(cliff.daysOfVolume)}
+                {ratio(cliff.daysOfVolume)}
               </dd>
             </div>
             {context.liquidityMultiple != null && (
               <div className="opening-release-scale opening-release-liquidity">
                 <dt>the liquidity in its pools</dt>
-                <dd>{number(context.liquidityMultiple)}×</dd>
+                <dd>{ratio(context.liquidityMultiple)}×</dd>
               </div>
             )}
             {context.supplyShare != null && (
@@ -539,7 +540,7 @@ export default function Home() {
                         </span>
                       </td>
                       <td data-label="Share of liquidity">
-                        {percent(row.liquidity)}
+                        {liquidityShare(row.liquidity)}
                       </td>
                       <td
                         data-label="Tokens released"

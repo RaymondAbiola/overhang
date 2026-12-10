@@ -5,13 +5,16 @@ import {
   calendarFile,
   csv,
   isSolanaAddress,
+  liquidityShare,
   logPercent,
   metrics,
+  missing,
   money,
   number,
   percent,
   pressureOf,
   price,
+  ratio,
 } from "./lib";
 
 describe("formatting real market edge cases", () => {
@@ -120,5 +123,19 @@ describe("portable evidence downloads", () => {
         .split("\r\n")
         .every((line) => new TextEncoder().encode(line).length <= 75),
     ).toBe(true);
+  });
+});
+
+describe("pressure ratio formatting", () => {
+  it("keeps decimals below one instead of hiding them as <1", () => {
+    expect(ratio(0.95)).toBe(new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(0.95));
+    expect(ratio(0.004)).toBe("<0.01");
+    expect(ratio(341.2)).toBe("341");
+    expect(ratio(null)).toBe(missing);
+  });
+
+  it("shows liquidity share as a percentage up to 100% and a multiple beyond it", () => {
+    expect(liquidityShare(0.892)).toBe(percent(0.892));
+    expect(liquidityShare(47.084)).toBe(`${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(47.084)}×`);
   });
 });

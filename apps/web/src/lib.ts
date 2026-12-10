@@ -52,6 +52,22 @@ export function number(value: number | null | undefined, digits = 0): string {
   }).format(value);
 }
 
+// Pressure ratios (days of volume, multiples of liquidity). "<1" would hide that
+// 0.95 days is nearly a full day, so small values keep their decimals.
+export function ratio(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return missing;
+  const digits = Math.abs(value) < 10 ? 2 : Math.abs(value) < 100 ? 1 : 0;
+  if (value > 0 && value < 0.01) return "<0.01";
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits: digits }).format(value);
+}
+
+// Share of pool liquidity: a percentage up to 100%, a multiple beyond it, so the
+// same quantity reads the same way everywhere ("47.1×", not "4,708.4%").
+export function liquidityShare(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return missing;
+  return value > 1 ? `${ratio(value)}×` : percent(value);
+}
+
 export const compact = (value: number) =>
   new Intl.NumberFormat(undefined, {
     notation: "compact",
