@@ -1,0 +1,79 @@
+name: Snapshot and site
+
+on:
+  schedule:
+    # every 6 hours, off the hour to avoid the busiest minute on shared runners
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: snapshot
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      site: ${{ steps.site.outputs.built }}
+    env:
+      COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+      COINGECKO_API_TIER: pro
+      SOLANA_RPC_URL: ${{ secrets.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com' }}
+      # the full Jupiter Lock scan holds about 400k decoded accounts in memory
+      NODE_OPTIONS: --max-old-space-size=5120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # price history older than a day never changes; reuse it within the week
+      - id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: .data/cache
+          key: coingecko-${{ steps.week.outputs.week }}-${{ github.run_id }}
+          restore-keys: coingecko-${{ steps.week.outputs.week }}-
+
+      - name: Build snapshot
+        run: pnpm --filter @overhang/indexer build-snapshot ../../.data/snapshot
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapshot
+          path: .data/snapshot
+          retention-days: 7
+
+      - name: Build site
+        id: site
+        if: hashFiles('apps/web/package.json') != ''
+        run: |
+          pnpm --filter @overhang/web build
+          cp -r .data/snapshot apps/web/dist/data
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - if: hashFiles('apps/web/package.json') != ''
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
