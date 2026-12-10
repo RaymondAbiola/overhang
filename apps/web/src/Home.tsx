@@ -7,6 +7,7 @@ import type {
 } from "@overhang/core";
 import { useData } from "./data";
 import PressureIndicator, { PressureKey } from "./PressureIndicator";
+import ReleaseTimeline from "./ReleaseTimeline";
 import { heavyReason } from "./pressure-data";
 import {
   Arrow,
@@ -354,6 +355,16 @@ export default function Home() {
           </div>
           <Search />
         </div>
+        <ReleaseTimeline
+          key={`${start}-${horizon}-${pressure}`}
+          tokens={tokens}
+          start={start}
+          horizon={horizon}
+          pressure={pressure}
+          loading={resource.loading}
+          error={resource.error}
+          retry={resource.retry}
+        />
         <div className="calendar-layout">
           <section className="calendar-section">
             <SectionHeading eyebrow="The calendar" title="Upcoming cliffs">

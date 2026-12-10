@@ -660,6 +660,284 @@ strong {
   grid-template-columns: minmax(0, 1fr) 308px;
   gap: 48px;
 }
+.daily-timeline {
+  border-top: 1px solid var(--rule);
+  padding-top: 24px;
+  margin-bottom: 40px;
+}
+.daily-timeline-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 32px;
+}
+.daily-timeline-figure {
+  margin: 0;
+  min-width: 0;
+}
+.daily-timeline .chart-legend {
+  flex-wrap: wrap;
+}
+.daily-legend-gradual {
+  background: repeating-linear-gradient(135deg, #c9b79c 0 3px, #8c7960 3px 4px);
+  border: 1px solid #8c7960;
+}
+.daily-largest-dates {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.6875rem;
+  margin-bottom: 12px;
+}
+.daily-largest-dates > span {
+  color: var(--muted);
+  margin-right: 4px;
+}
+.daily-largest-dates button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 8px;
+  font-size: inherit;
+  background: transparent;
+  border: 1px solid var(--rule);
+  white-space: nowrap;
+}
+.daily-largest-dates button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: #e6ece4;
+}
+.daily-peak-number {
+  color: var(--green);
+  font-weight: 600;
+}
+.daily-timeline-plot {
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+.daily-y-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: end;
+  padding: 4px 0;
+  font-size: 0.6875rem;
+  color: var(--muted);
+  height: 152px;
+}
+.daily-timeline-plot svg {
+  display: block;
+  height: 152px;
+  cursor: crosshair;
+  touch-action: pan-y;
+  overflow: visible;
+}
+.daily-peak-label {
+  font:
+    600 11px "IBM Plex Sans",
+    sans-serif;
+  fill: var(--green);
+  stroke: var(--paper);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+.daily-timeline-help {
+  color: var(--muted);
+  font-size: 0.6875rem;
+  margin: 12px 0;
+}
+.daily-date-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin: 16px 0;
+}
+.daily-date-controls label {
+  min-width: 0;
+  font-size: 0.6875rem;
+  color: var(--muted);
+}
+.daily-date-controls input {
+  font-size: 0.8125rem;
+  margin-top: 4px;
+  min-height: 44px;
+  width: 100%;
+  min-width: 0;
+}
+.daily-date-controls .button {
+  padding: 10px 12px;
+  min-height: 44px;
+  font-size: 0.75rem;
+}
+.daily-date-controls button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.daily-timeline figcaption {
+  font-size: 0.6875rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.daily-timeline .attribution {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  font-size: 0.6875rem;
+}
+.daily-timeline figcaption > .attribution {
+  margin-top: 8px;
+}
+.daily-selected-date {
+  min-width: 0;
+  border-left: 1px solid var(--rule);
+  padding-left: 28px;
+  scroll-margin-top: 24px;
+}
+.daily-selected-date:focus {
+  outline: 0;
+}
+.daily-date-summary h3 {
+  font-size: 1.625rem;
+  margin-bottom: 12px;
+}
+.daily-date-summary > p {
+  font-size: 0.6875rem;
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+.daily-date-summary > p > strong {
+  display: inline-block;
+  margin-right: 6px;
+  font: 500 2rem/1.1 var(--serif);
+  color: var(--ink);
+}
+.daily-date-summary dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.daily-date-summary dt {
+  color: var(--muted);
+  font-size: 0.625rem;
+}
+.daily-date-summary dd {
+  font-size: 0.8125rem;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.daily-token-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.daily-token-list li {
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+}
+.daily-token-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.daily-token-heading .token-identity {
+  min-width: 0;
+}
+.daily-token-heading .token-identity strong {
+  max-width: 180px;
+  font-size: 0.8125rem;
+}
+.daily-token-heading .avatar {
+  width: 28px;
+  height: 28px;
+}
+.daily-token-heading > strong {
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.daily-token-list li > p {
+  font-size: 0.625rem;
+  color: var(--muted);
+  margin: 6px 0 0;
+}
+.daily-selected-date > .text-button {
+  font-size: 0.75rem;
+  display: block;
+  min-height: 44px;
+}
+.daily-date-empty {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.daily-timeline-table {
+  margin-bottom: 0;
+}
+.daily-timeline-table th .text-button {
+  font-size: 0.75rem;
+  min-height: 40px;
+}
+.daily-timeline-table [aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+}
+@media (max-width: 900px) {
+  .daily-timeline-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .daily-selected-date {
+    border-left: 0;
+    padding-left: 0;
+    border-top: 1px solid var(--rule);
+    padding-top: 20px;
+  }
+}
+@media (max-width: 639px) {
+  .daily-timeline {
+    margin-bottom: 32px;
+  }
+  .daily-largest-dates > span {
+    grid-column: 1 / -1;
+  }
+  .daily-largest-dates {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .daily-largest-dates button {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 5px;
+    white-space: normal;
+    text-align: left;
+    min-height: 48px;
+  }
+  .daily-largest-dates button strong {
+    grid-column: 2;
+  }
+  .daily-timeline .chart-legend .legend-unit {
+    width: auto;
+    margin-left: auto;
+    margin-top: 0;
+  }
+  .daily-date-controls {
+    gap: 8px;
+  }
+  .daily-date-controls .button {
+    padding: 8px;
+  }
+  .daily-date-controls input {
+    padding: 8px 6px;
+  }
+  .daily-token-heading .token-identity strong {
+    max-width: 175px;
+  }
+  .daily-timeline-table th .text-button {
+    min-height: 44px;
+  }
+}
 .section-heading {
   display: flex;
   justify-content: space-between;
@@ -3015,5 +3293,20 @@ thead th button span {
   }
   .bucket-table td {
     font-size: 0.75rem;
+  }
+}
+
+/* At phone widths the pressure select was squeezed to "All pres"; let the row
+   wrap so the select keeps room for its longest option. */
+@media (max-width: 639px) {
+  .filters {
+    flex-wrap: wrap;
+  }
+  .pressure-filter {
+    flex: 1 1 9rem;
+  }
+  .pressure-filter select {
+    width: 100%;
+    min-width: 9rem;
   }
 }
