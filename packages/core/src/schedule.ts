@@ -17,6 +17,34 @@ export interface Lock {
   cliffAmount: bigint;
   end: bigint;
   unlocked(t: bigint): bigint;
+  // first second after t at which more becomes unlocked, or null if nothing is left.
+  // For a Streamflow stream whose rate was changed, only defined for t at or after
+  // the change: Streamflow's own formula does not describe the time before it.
+  // Overhang only asks about times after now, which is always after any change.
+  nextReleaseAfter(t: bigint): bigint | null;
+}
+
+function floorDivBig(a: bigint, b: bigint): bigint {
+  const q = a / b;
+  return a % b !== 0n && (a < 0n) !== (b < 0n) ? q - 1n : q;
+}
+
+// Releases happen at the cliff and then on a grid of `period` seconds through
+// `anchor` (which can lie after the cliff, for a Streamflow rate change), up to
+// `end`. A grid point can release nothing (a zero cliff amount, say), so keep
+// stepping until the unlocked amount actually grows.
+function firstGrowth(
+  t: bigint, unlocked: (x: bigint) => bigint, cliff: bigint, anchor: bigint, period: bigint, end: bigint,
+): bigint | null {
+  const base = unlocked(t);
+  if (t < cliff && unlocked(cliff) > base) return cliff;
+  if (period <= 0n) return null;
+  const from = t < cliff ? cliff : t;
+  let at = anchor + (floorDivBig(from - anchor, period) + 1n) * period;
+  for (let i = 0; at <= end && i < 4; i++, at += period) {
+    if (unlocked(at) > base) return at;
+  }
+  return null;
 }
 
 export function lockFromStreamflow(s: StreamflowStream): Lock {
@@ -31,6 +59,13 @@ export function lockFromStreamflow(s: StreamflowStream): Lock {
     cliffAmount: s.cliffAmount,
     end: streamflowEnd(s),
     unlocked: (t) => streamflowUnlocked(s, t),
+    nextReleaseAfter(t) {
+      if (streamflowUnlocked(s, t) >= s.depositedAmount) return null;
+      const anchor = s.lastRateChangeTime !== 0n ? s.lastRateChangeTime : s.cliff;
+      const end = streamflowEnd(s);
+      // past the last period that adds anything, whatever remains comes out just after the end
+      return firstGrowth(t, (x) => streamflowUnlocked(s, x), s.cliff, anchor, s.period, end) ?? end + 1n;
+    },
   };
 }
 
@@ -46,6 +81,10 @@ export function lockFromVestingEscrow(e: VestingEscrow): Lock {
     cliffAmount: e.cliffUnlockAmount,
     end: vestingEnd(e),
     unlocked: (t) => vestingUnlocked(e, t),
+    nextReleaseAfter(t) {
+      if (vestingUnlocked(e, t) >= vestingTotal(e)) return null;
+      return firstGrowth(t, (x) => vestingUnlocked(e, x), e.cliffTime, e.cliffTime, e.frequency, vestingEnd(e));
+    },
   };
 }
 

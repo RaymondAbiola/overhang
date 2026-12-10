@@ -82,4 +82,34 @@ describe("buildSchedules", () => {
       expect(s.next30d, s.mint).toBe(mine.reduce((n, l) => n + l.unlocked(at + 30n * D) - l.unlocked(at), 0n));
     }
   });
+
+  it("gives the exact second of the next release on every recorded mainnet lock", () => {
+    const jl = load("jupiter-lock-accounts.json");
+    const sf = load("streamflow-accounts.json");
+    const streams = sf.accounts.map((a) => decodeStreamflow(a.id, Buffer.from(a.data, "base64")));
+    // Streamflow's formula only describes a rate-changed stream from the change on
+    const validFrom = new Map(streams.map((s) => [s.id, s.lastRateChangeTime]));
+    const locks: Lock[] = [
+      ...jl.accounts.map((a) => decodeVestingEscrow(a.id, Buffer.from(a.data, "base64"))).map(lockFromVestingEscrow),
+      ...streams.map(lockFromStreamflow),
+    ];
+    let checked = 0;
+    for (const l of locks) {
+      const from = validFrom.get(l.id) ?? 0n;
+      const probes = [0n, l.cliffTime - 1n, l.cliffTime, l.cliffTime + 1n, (l.cliffTime + l.end) / 2n, l.end - 1n, l.end, from, from + 1n, BigInt(jl.recordedAtUnix!)];
+      for (const t of probes.filter((x) => x >= 0n && x >= from)) {
+        const next = l.nextReleaseAfter(t);
+        if (l.unlocked(t) >= l.total) {
+          expect(next, `${l.id} t=${t}`).toBeNull();
+          continue;
+        }
+        expect(next, `${l.id} t=${t}`).not.toBeNull();
+        expect(next! > t, `${l.id} t=${t}`).toBe(true);
+        expect(l.unlocked(next!) > l.unlocked(t), `${l.id} more at next, t=${t}`).toBe(true);
+        expect(l.unlocked(next! - 1n), `${l.id} nothing earlier, t=${t}`).toBe(l.unlocked(t));
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
 });

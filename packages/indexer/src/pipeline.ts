@@ -166,6 +166,10 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
     const row = listed.get(mint)!;
     const decimals = markets.get(mint)!.decimals;
     const [year] = buildSchedules(locks, now, 365);
+    const nextOf = (l: Lock): LockRow["nextRelease"] => {
+      const t = l.nextReleaseAfter(now);
+      return t === null ? null : { time: Number(t), amount: ui(l.unlocked(t) - l.unlocked(now), decimals) };
+    };
     const lockRows: LockRow[] = locks
       .map((l) => ({
         source: l.source,
@@ -177,6 +181,7 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
         cliffTime: Number(l.cliffTime),
         cliffAmount: ui(l.cliffAmount, decimals),
         end: Number(l.end),
+        nextRelease: nextOf(l),
       }))
       .sort((a, b) => b.remaining - a.remaining);
     const detail: TokenDetail = {

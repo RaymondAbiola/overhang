@@ -16,7 +16,7 @@ import {
 const D = 86_400n;
 const lock = (over: Partial<Lock>): Lock => ({
   source: "streamflow", id: "l", mint: "A", recipient: "r", funder: "f",
-  total: 1_000n, cliffTime: 100n * D, cliffAmount: 500n, end: 200n * D, unlocked: () => 0n,
+  total: 1_000n, cliffTime: 100n * D, cliffAmount: 500n, end: 200n * D, unlocked: () => 0n, nextReleaseAfter: () => null,
   ...over,
 });
 

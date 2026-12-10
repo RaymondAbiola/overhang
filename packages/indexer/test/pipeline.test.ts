@@ -118,6 +118,14 @@ describe("runPipeline on recorded mainnet accounts", () => {
     const detail = read<TokenDetail>(`token/${tokens[0]!.mint}.json`);
     expect(detail.locks.length).toBe(Math.min(detail.locksTotal, 250));
     expect(detail.token.mint).toBe(tokens[0]!.mint);
+    for (const l of detail.locks) {
+      if (l.nextRelease) {
+        expect(l.nextRelease.time).toBeGreaterThan(Number(NOW));
+        expect(l.nextRelease.amount).toBeGreaterThan(0);
+      } else {
+        expect(l.remaining).toBe(0);
+      }
+    }
 
     // recipient shards are keyed by the first character of the wallet
     for (const f of readdirSync(join(out, "recipients"))) {

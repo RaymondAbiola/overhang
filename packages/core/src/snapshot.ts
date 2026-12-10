@@ -91,6 +91,8 @@ export interface LockRow {
   cliffTime: number;
   cliffAmount: number;
   end: number;
+  // the next moment this lock releases anything, and how much it releases then
+  nextRelease: { time: number; amount: number } | null;
 }
 
 // token/<mint>.json
