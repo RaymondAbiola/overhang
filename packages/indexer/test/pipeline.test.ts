@@ -121,6 +121,15 @@ describe("runPipeline on recorded mainnet accounts", () => {
       }
     }
 
+    // history requests end at the last second of a UTC day, so they repeat
+    // identically all day and the cache can serve them
+    const befores = cgFetch.mock.calls
+      .map(([u]) => new URL(String(u)))
+      .filter((u) => u.pathname.includes("/ohlcv/day"))
+      .map((u) => Number(u.searchParams.get("before_timestamp")));
+    expect(befores.length).toBeGreaterThan(0);
+    for (const b of befores) expect((b + 1) % 86_400).toBe(0);
+
     // every candidate event is either measured or counted as skipped
     const study = read<StudyResult>("study.json");
     const skipped = Object.values(study.skipped).reduce((n, x) => n + x, 0);

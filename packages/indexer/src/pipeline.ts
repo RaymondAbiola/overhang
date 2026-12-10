@@ -251,7 +251,10 @@ async function runStudy(
   const markets = await cg.tokenMarkets(eventMints, 24 * 3_600_000, true);
   const skipped: Record<string, number> = { no_market: 0, excluded: 0, missing_prices: 0, thin_trading: 0, too_small: 0 };
 
-  const solBars = barsByDay(await cg.dailyCandles(NATIVE_SOL_MINT, Number(now)));
+  // last second of yesterday (UTC): only complete daily candles, and a request
+  // that stays identical all day so the history cache actually gets reused
+  const historyEnd = Number((now / D) * D) - 1;
+  const solBars = barsByDay(await cg.dailyCandles(NATIVE_SOL_MINT, historyEnd));
   const cliffDaysByMint = new Map<string, number[]>();
   for (const c of allCliffs) (cliffDaysByMint.get(c.mint) ?? cliffDaysByMint.set(c.mint, []).get(c.mint)!).push(c.day);
 
@@ -275,7 +278,7 @@ async function runStudy(
     skip("under_1pct_of_supply", evs.length - material.length);
     if (material.length === 0) return { rows, plac, skips };
 
-    const bars = barsByDay(await cg.dailyCandles(mint, Number(now)));
+    const bars = barsByDay(await cg.dailyCandles(mint, historyEnd));
     for (const e of material) {
       const r = windowReturns(e.day, bars, solBars);
       if (typeof r === "string") {
