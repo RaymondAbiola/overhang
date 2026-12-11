@@ -28,11 +28,9 @@ const OFF = {
 // Bytes 8..208: recipient through cancelled_at.
 export const JUPITER_LOCK_SLICE = { offset: 8, length: 208 - 8 } as const;
 
-export const JUPITER_LOCK_FILTERS = [
-  { memcmp: { offset: 0, bytes: VESTING_ESCROW_DISCRIMINATOR_B58 } },
-  // cancelled_at == 0: eight zero bytes
-  { memcmp: { offset: OFF.cancelledAt, bytes: "11111111" } },
-] as const;
+// Cancelled escrows are fetched too: a cliff released before the cancellation still
+// happened, so the study needs it. The calendar drops cancelled escrows in code.
+export const JUPITER_LOCK_FILTERS = [{ memcmp: { offset: 0, bytes: VESTING_ESCROW_DISCRIMINATOR_B58 } }] as const;
 
 export interface VestingEscrow {
   id: string;

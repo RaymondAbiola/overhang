@@ -29,12 +29,12 @@ import {
   isExcluded,
   lockFromStreamflow,
   lockFromVestingEscrow,
-  medianGap,
   placeboDays,
   seedFrom,
   selectStudyEvents,
   summarize,
   windowReturns,
+  withinTokenExcess,
 } from "@overhang/core";
 import type { CoingeckoData, TokenMarket } from "./coingecko.ts";
 import { mapLimit } from "./pool.ts";
@@ -261,7 +261,8 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
     const pastLocks: Lock[] = [
       ...sf.all.filter((s) => s.canceledAt === 0n || s.canceledAt >= s.cliff).map(lockFromStreamflow),
       ...closed.filter((s) => s.canceledAt === 0n || s.canceledAt >= s.cliff).map(lockFromStreamflow),
-      ...jl.all.map(lockFromVestingEscrow),
+      // a cliff before the cancellation was released; one after it never was
+      ...jl.all.filter((e) => e.cancelledAt === 0n || e.cancelledAt >= e.cliffTime).map(lockFromVestingEscrow),
     ];
     const study = await runStudy(pastLocks, now, cg, excludedIds, log);
     await writeJson(join(opts.outDir, "study.json"), study);
@@ -302,7 +303,7 @@ async function runStudy(
   );
   log(`study: SOL benchmark has ${solBars.size} daily closes`);
 
-  const out: EventRow[] = [];
+  const measured: Omit<EventRow, "excess">[] = [];
   const placebo: StudyResult["placebo"] = [];
   const eventsByMint = new Map<string, typeof allCliffs>();
   let beforeSolana = 0;
@@ -317,7 +318,7 @@ async function runStudy(
   let done = 0;
   const perMint = await mapLimit([...eventsByMint], 8, async ([mint, evs]) => {
     if (++done % 250 === 0) log(`study: ${done}/${eventsByMint.size} tokens`);
-    const rows: EventRow[] = [];
+    const rows: Omit<EventRow, "excess">[] = [];
     const plac: StudyResult["placebo"] = [];
     const skips: Record<string, number> = {};
     const skip = (k: string, n = 1) => (skips[k] = (skips[k] ?? 0) + n);
@@ -333,7 +334,8 @@ async function runStudy(
     let bars: Map<number, DayBar>;
     // only the span these events need: a month before the first to two weeks after the last
     const from = (separate[0]!.day - STUDY.preDays - 1) * SECONDS_PER_DAY;
-    const to = Math.min(historyEnd, (separate.at(-1)!.day + STUDY.postDays + 1) * SECONDS_PER_DAY - 1);
+    // through today, so ordinary windows can come from after the events too
+    const to = historyEnd;
     try {
       bars = barsByDay(await cg.dailyHistory(mint, from, to));
     } catch (err) {
@@ -370,14 +372,29 @@ async function runStudy(
   });
   skipped.cliff_before_solana_mainnet = beforeSolana;
   for (const r of perMint) {
-    out.push(...r.rows);
+    measured.push(...r.rows);
     placebo.push(...r.plac);
     for (const [k, n] of Object.entries(r.skips)) skipped[k] = (skipped[k] ?? 0) + n;
   }
   placebo.sort((a, b) => (a.mint === b.mint ? a.day - b.day : a.mint < b.mint ? -1 : 1));
 
+  // compare each event only with its own token's ordinary windows
+  const excess = withinTokenExcess(measured, placebo);
+  const out: EventRow[] = [];
+  measured.forEach((e, i) => {
+    const x = excess[i];
+    if (x) out.push({ ...e, excess: x });
+  });
+  skipped.no_ordinary_window = measured.length - out.length;
+
   const pick = (k: "pre" | "post" | "full") => out.map((e) => e[k]);
-  const pickP = (k: "pre" | "post" | "full") => placebo.map((e) => e[k]);
+  const matchedTokens = new Set(out.map((e) => e.mint));
+  const ordinary = placebo.filter((p) => matchedTokens.has(p.mint));
+  const pickP = (k: "pre" | "post" | "full") => ordinary.map((e) => e[k]);
+  const gapOf = (k: "pre" | "post" | "full", seed: number) => {
+    const s = summarize(out.map((e) => e.excess[k]), seed);
+    return { gap: s.median, ci: s.ci };
+  };
   const seed = seedFrom("overhang-study");
   return {
     generatedAt: new Date(Number(now) * 1000).toISOString(),
@@ -385,19 +402,16 @@ async function runStudy(
     candidates: allCliffs.length,
     skipped,
     events: out.sort((a, b) => b.day - a.day),
-    placebo,
+    placebo: ordinary,
     summary: {
       events: { pre: summarize(pick("pre"), seed), post: summarize(pick("post"), seed + 1), full: summarize(pick("full"), seed + 2) },
       placebo: { pre: summarize(pickP("pre"), seed + 3), post: summarize(pickP("post"), seed + 4), full: summarize(pickP("full"), seed + 5) },
-      gap: {
-        pre: medianGap(pick("pre"), pickP("pre"), seed + 6),
-        post: medianGap(pick("post"), pickP("post"), seed + 7),
-        full: medianGap(pick("full"), pickP("full"), seed + 8),
-      },
+      gap: { pre: gapOf("pre", seed + 6), post: gapOf("post", seed + 7), full: gapOf("full", seed + 8) },
+      tokens: matchedTokens.size,
       bySize: SIZE_BUCKETS.map((b, i) => ({
         ...b,
         full: summarize(
-          out.filter((e) => e.daysOfVolume >= b.minDays && (b.maxDays === null || e.daysOfVolume < b.maxDays)).map((e) => e.full),
+          out.filter((e) => e.daysOfVolume >= b.minDays && (b.maxDays === null || e.daysOfVolume < b.maxDays)).map((e) => e.excess.full),
           seed + 10 + i,
         ),
       })),

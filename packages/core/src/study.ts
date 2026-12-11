@@ -91,7 +91,9 @@ export interface WindowReturns {
 export type Skip = "missing_prices" | "thin_trading";
 
 export function windowReturns(day: number, token: Map<number, DayBar>, sol: Map<number, DayBar>): WindowReturns | Skip {
-  const a = day - STUDY.preDays, b = day - 1, c = day + STUDY.postDays;
+  // exactly preDays daily moves before (close of day-31 to close of day-1) and
+  // postDays after (close of day-1 to close of day+13, covering the cliff day itself)
+  const a = day - STUDY.preDays - 1, b = day - 1, c = day + STUDY.postDays - 1;
   const ta = token.get(a), tb = token.get(b), tc = token.get(c);
   const sa = sol.get(a), sb = sol.get(b), sc = sol.get(c);
   if (!ta || !tb || !tc || !sa || !sb || !sc) return "missing_prices";
@@ -188,7 +190,7 @@ export function placeboDays(mint: string, token: Map<number, DayBar>, cliffDays:
   const days = [...token.keys()].sort((a, b) => a - b);
   const candidates = days.filter(
     (d) =>
-      token.has(d - STUDY.preDays) && token.has(d - 1) && token.has(d + STUDY.postDays) &&
+      token.has(d - STUDY.preDays - 1) && token.has(d - 1) && token.has(d + STUDY.postDays - 1) &&
       cliffDays.every((c) => Math.abs(c - d) >= STUDY.minGapDays),
   );
   const rnd = mulberry32(seedFrom(mint));
@@ -200,6 +202,34 @@ export function placeboDays(mint: string, token: Map<number, DayBar>, cliffDays:
     if (picked.every((p) => Math.abs(p - d) >= STUDY.minGapDays)) picked.push(d);
   }
   return picked.sort((a, b) => a - b);
+}
+
+export interface Excess {
+  pre: number;
+  post: number;
+  full: number;
+}
+
+// The fair comparison: each event against the median of its own token's ordinary
+// windows. Pooling all events against all ordinary windows mixes token populations
+// (young tokens rarely have ordinary windows), which biases the difference.
+// Events whose token has no ordinary window get null and are left out of summaries.
+export function withinTokenExcess(
+  events: { mint: string; pre: number; post: number; full: number }[],
+  placebo: { mint: string; pre: number; post: number; full: number }[],
+): (Excess | null)[] {
+  const byMint = new Map<string, { pre: number[]; post: number[]; full: number[] }>();
+  for (const p of placebo) {
+    const g = byMint.get(p.mint) ?? byMint.set(p.mint, { pre: [], post: [], full: [] }).get(p.mint)!;
+    g.pre.push(p.pre);
+    g.post.push(p.post);
+    g.full.push(p.full);
+  }
+  return events.map((e) => {
+    const g = byMint.get(e.mint);
+    if (!g) return null;
+    return { pre: e.pre - median(g.pre), post: e.post - median(g.post), full: e.full - median(g.full) };
+  });
 }
 
 export const asPercent = (logReturn: number) => Math.expm1(logReturn);

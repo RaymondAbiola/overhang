@@ -40,6 +40,7 @@ const skipLabels: Record<string, string> = {
   too_small: "Unlock below the minimum dollar value",
   under_1pct_of_supply: "Unlock below the minimum share of supply",
   overlaps_earlier_event: "Too close to an earlier event",
+  no_ordinary_window: "No ordinary window for the same token",
   cliff_before_solana_mainnet:
     "Cliff dated before Solana mainnet (a data error)",
   history_error: "Price history request failed",
@@ -174,7 +175,7 @@ function Comparison({ study, lead }: { study: StudyResult; lead: WindowKey }) {
                 <th scope="col">Window</th>
                 <th scope="col">Around unlocks</th>
                 <th scope="col">Ordinary days</th>
-                <th scope="col">Difference</th>
+                <th scope="col">Difference, same token</th>
               </tr>
             </thead>
             <tbody>
@@ -190,7 +191,7 @@ function Comparison({ study, lead }: { study: StudyResult; lead: WindowKey }) {
                       </small>
                     </td>
                   ))}
-                  <td data-label="Difference">
+                  <td data-label="Difference, same token">
                     {logPercent(g.gap.gap)}
                     <small className="block muted">
                       {logPercent(g.gap.ci[0])} to {logPercent(g.gap.ci[1])}
@@ -246,8 +247,8 @@ function Answer({
         {logPercent(events.ci[1])}). Over ordinary stretches of the same length,
         the same tokens {moved(placebo.median)}.{" "}
         {lead.clear
-          ? `That is ${relative(gap.gap)} than ordinary stretches, and the 95% interval for the difference (${logPercent(gap.ci[0])} to ${logPercent(gap.ci[1])}) does not include zero.`
-          : `The difference, ${relative(gap.gap)}, is not clear: its 95% interval (${logPercent(gap.ci[0])} to ${logPercent(gap.ci[1])}) includes zero.`}
+          ? `Compared event by event with ordinary stretches of the same token, the median difference is ${relative(gap.gap)}, and its 95% interval (${logPercent(gap.ci[0])} to ${logPercent(gap.ci[1])}) does not include zero.`
+          : `Compared event by event with ordinary stretches of the same token, the median difference is ${relative(gap.gap)}, but its 95% interval (${logPercent(gap.ci[0])} to ${logPercent(gap.ci[1])}) includes zero, so the difference is not clear.`}
       </p>
       {lead.key !== "pre" &&
         usableSummary(study.summary.events.pre) &&
@@ -258,8 +259,8 @@ function Answer({
             {moved(study.summary.events.pre.median)} against SOL, compared with{" "}
             {aMove(study.summary.placebo.pre.median)} on ordinary days:{" "}
             {isClear(study.summary.gap.pre)
-              ? `${relative(study.summary.gap.pre.gap)}, and that difference is clear of zero.`
-              : `no clear difference (95% interval ${logPercent(study.summary.gap.pre.ci[0])} to ${logPercent(study.summary.gap.pre.ci[1])}).`}{" "}
+              ? `${relative(study.summary.gap.pre.gap)} event by event within the same token, clear of zero.`
+              : `no clear difference event by event within the same token (95% interval ${logPercent(study.summary.gap.pre.ci[0])} to ${logPercent(study.summary.gap.pre.ci[1])}).`}{" "}
             For large tokens,{" "}
             <a
               href="https://keyrock.com/from-locked-to-liquidity-what-16000-token-unlocks-teach-us/"
@@ -394,13 +395,13 @@ export default function Study() {
         >
           <table className="bucket-table responsive-table">
             <caption className="sr-only">
-              Full-window results by unlock size
+              Whole-window difference from the same token's ordinary windows, by unlock size
             </caption>
             <thead>
               <tr>
                 <th scope="col">Unlock size</th>
                 <th scope="col">Events</th>
-                <th scope="col">Median return vs SOL</th>
+                <th scope="col">Median difference, same token</th>
                 <th scope="col">95% interval</th>
               </tr>
             </thead>
@@ -409,7 +410,7 @@ export default function Study() {
                 <tr key={bucket.label}>
                   <th scope="row">{bucket.label}</th>
                   <td data-label="Events">{number(bucket.full.n)}</td>
-                  <td data-label="Median return vs SOL">
+                  <td data-label="Median difference, same token">
                     {bucket.full.n
                       ? logPercent(bucket.full.median)
                       : "No usable events"}
@@ -436,8 +437,11 @@ export default function Study() {
           <h2>Compare like with like.</h2>
           <p>
             We read past cliff releases from Streamflow and Jupiter Lock, then
-            compare each token’s price movement with SOL over the same dates. We
-            compare those windows with ordinary days drawn from the same tokens.
+            compare each token’s price movement with SOL over the same dates.
+            Each event is then compared with ordinary windows from the same
+            token, so a young token is never measured against an older one’s
+            normal behaviour. Events whose token has no ordinary window are left
+            out and counted below.
           </p>
           <dl className="method-params">
             <div>
@@ -502,9 +506,10 @@ export default function Study() {
           <p>
             Returns are log returns against SOL, converted for display with
             exp(return) minus one. The full window runs from the start of the
-            pre-event period to the end of the post-event period. The gap
-            interval measures the difference between median log returns,
-            expressed as a relative return.
+            pre-event period to the end of the post-event period. The
+            difference is each event’s return minus the median return of its
+            own token’s ordinary windows; we report the median of those
+            differences, with a bootstrap interval over events.
           </p>
           <p>
             The lead uses a window whose 95% interval for the difference

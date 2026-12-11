@@ -159,13 +159,13 @@ export function studyShare(
       },
       {
         value: logPercent(gap.gap),
-        label: "Relative to ordinary windows",
+        label: "Median difference, same token",
         interval: interval(gap.ci),
       },
     ],
     finding: lead.clear
-      ? `${relative} than ordinary windows. The difference interval excludes zero.`
-      : `The difference interval includes zero. No clear difference in the available windows.`,
+      ? `${relative} than the same token's ordinary windows. The interval excludes zero.`
+      : `Compared with the same token's ordinary windows, the interval includes zero. No clear difference.`,
     context: `n = ${number(events.n)} unlock windows · n = ${number(ordinary.n)} ordinary windows · ${number(new Set(study.events.map((event) => event.mint)).size)} tokens`,
     note: Number.isFinite(built)
       ? `Study built: ${timestamp(built)}. Medians, measured against SOL.`

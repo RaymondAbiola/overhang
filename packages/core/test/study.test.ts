@@ -11,6 +11,7 @@ import {
   selectStudyEvents,
   summarize,
   windowReturns,
+  withinTokenExcess,
 } from "../src/study.ts";
 
 const D = 86_400n;
@@ -98,9 +99,19 @@ describe("windowReturns", () => {
     expect(r.pre).toBeCloseTo(0, 12);
   });
 
+  it("spans exactly 30 daily moves before and 14 after", () => {
+    // the token compounds 1% a day, SOL is flat, so each window's log return counts its days
+    const tok = series(0, 400, (d) => 1.01 ** d);
+    const r = windowReturns(200, tok, sol);
+    if (typeof r === "string") throw new Error(r);
+    expect(r.pre / Math.log(1.01)).toBeCloseTo(30, 9);
+    expect(r.post / Math.log(1.01)).toBeCloseTo(14, 9);
+    expect(r.full / Math.log(1.01)).toBeCloseTo(44, 9);
+  });
+
   it("skips windows with a missing price or a token that barely traded", () => {
     const gap = series(0, 400, () => 1);
-    gap.delete(214);
+    gap.delete(213); // the last close of the 14-day after window
     expect(windowReturns(200, gap, sol)).toBe("missing_prices");
     expect(windowReturns(200, series(0, 400, () => 1, 100), sol)).toBe("thin_trading");
   });
@@ -143,5 +154,25 @@ describe("placeboDays", () => {
       expect(Math.abs(d - 300)).toBeGreaterThanOrEqual(STUDY.minGapDays);
       expect(tok.has(d - STUDY.preDays) && tok.has(d + STUDY.postDays)).toBe(true);
     }
+  });
+});
+
+describe("withinTokenExcess", () => {
+  it("compares each event with the median of its own token's ordinary windows", () => {
+    const events = [
+      { mint: "A", pre: -0.1, post: -0.2, full: -0.3 },
+      { mint: "B", pre: 0, post: 0, full: 0 },
+    ];
+    const placebo = [
+      { mint: "A", pre: 0, post: -0.1, full: -0.1 },
+      { mint: "A", pre: -0.2, post: -0.3, full: -0.5 },
+      { mint: "A", pre: 0.1, post: 0.1, full: 0.2 },
+    ];
+    const [a, b] = withinTokenExcess(events, placebo);
+    expect(a!.pre).toBeCloseTo(-0.1, 12);
+    expect(a!.post).toBeCloseTo(-0.1, 12);
+    expect(a!.full).toBeCloseTo(-0.2, 12);
+    // a token with no ordinary window is not compared at all
+    expect(b).toBeNull();
   });
 });

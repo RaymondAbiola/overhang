@@ -2,7 +2,7 @@
 // tokens (decimals applied) as numbers; raw base units stay in the indexer.
 import type { Flag, Pressure } from "./metrics.ts";
 import type { LockSource } from "./schedule.ts";
-import type { Summary } from "./study.ts";
+import type { Excess, Summary } from "./study.ts";
 
 export const SNAPSHOT_VERSION = 1;
 
@@ -116,6 +116,8 @@ export interface EventRow {
   pre: number;
   post: number;
   full: number;
+  // the event minus the median of the same token's ordinary windows
+  excess: Excess;
 }
 
 export interface StudyResult {
@@ -128,7 +130,9 @@ export interface StudyResult {
   summary: {
     events: { pre: Summary; post: Summary; full: Summary };
     placebo: { pre: Summary; post: Summary; full: Summary };
+    // median within-token difference (event minus its own token's ordinary windows), with a 95% interval
     gap: { pre: { gap: number; ci: [number, number] }; post: { gap: number; ci: [number, number] }; full: { gap: number; ci: [number, number] } };
+    tokens: number;
     bySize: { label: string; minDays: number; maxDays: number | null; full: Summary }[];
   };
 }

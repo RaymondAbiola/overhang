@@ -34,6 +34,7 @@ const fixture = (): StudyResult => ({
       pre: 0,
       post: 0,
       full: 0,
+      excess: { pre: 0, post: 0, full: 0 },
     },
   ],
   placebo: [],
@@ -45,6 +46,7 @@ const fixture = (): StudyResult => ({
       post: { gap: -0.1, ci: [-0.2, 0.1] },
       full: { gap: -0.1, ci: [-0.2, 0.1] },
     },
+    tokens: 1,
     bySize: [],
   },
 });

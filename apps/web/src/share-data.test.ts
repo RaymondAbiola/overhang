@@ -83,8 +83,10 @@ const study = (): StudyResult => {
       pre: 0,
       post: -0.1,
       full: -0.1,
+      excess: { pre: 0, post: -0.1, full: -0.1 },
     })),
     summary: {
+      tokens: 2,
       bySize: [],
       events: { pre: events, post: events, full: events },
       placebo: { pre: ordinary, post: { ...ordinary, n: 60 }, full: ordinary },
