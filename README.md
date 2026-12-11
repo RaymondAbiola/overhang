@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/RaymondAbiola/overhang/actions/workflows/ci.yml/badge.svg)](https://github.com/RaymondAbiola/overhang/actions/workflows/ci.yml)
 
-- **Live site:** https://raymondabiola.github.io/overhang/ (rebuilt from chain and Coingecko every 6 hours)
+- **Live site:** https://raymondabiola.github.io/overhang/ (rebuilt from chain and Coingecko about every 6 hours)
 - **Track:** Long Tail hackathon (Coingecko API x Superteam), Analytics, Data & Media
 - All code here was written from 10 December 2026, inside the hackathon window.
 
@@ -71,7 +71,7 @@ So the research covers big tokens, the calendars cover big tokens, and the tens 
 | --- | --- |
 | Usefulness | The home calendar and [My unlocks](https://raymondabiola.github.io/overhang/#/me): a holder sees what is coming for a token or wallet next week. |
 | Coingecko data at work | Every dollar figure, ratio and flag, the study's price history and the SOL benchmark. See "How the Coingecko API is used". |
-| Execution | Live site refreshed every 6 hours; runs from a fresh clone with no key in under 5 minutes; 234 tests in CI. |
+| Execution | Live site refreshed about every 6 hours; runs from a fresh clone with no key in under 5 minutes; 239 tests in CI. |
 | Solana integration | The data source is the chain itself; wallet connect for My unlocks. See "How Solana is used". |
 | Design and demo | Editorial layout built for non-specialists, readable on a 360px phone; every state designed (loading, empty, error, stale, flagged); Lighthouse accessibility 100 on the home and token pages. |
 
@@ -167,7 +167,7 @@ pnpm --filter @overhang/indexer build-snapshot --no-study   # calendar only, abo
 ## Tests
 
 ```bash
-pnpm check   # typecheck, lint and 234 tests across core, indexer and web
+pnpm check   # typecheck, lint and 239 tests across core, indexer and web
 ```
 
 CI runs the same on every push.

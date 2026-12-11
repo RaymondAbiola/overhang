@@ -176,7 +176,8 @@ export default function Method() {
             </p>
             <p>
               The automation is scheduled every six hours, at 00:23, 06:23,
-              12:23 and 18:23 UTC. A run can take time or fail. Always check the
+              12:23 and 18:23 UTC. GitHub can delay or skip scheduled runs, and a
+              run can fail. Always check the
               snapshot timestamp. A notice appears when data is more than 36
               hours old.
             </p>

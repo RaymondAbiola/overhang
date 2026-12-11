@@ -324,8 +324,8 @@ export default function Home() {
         </span>
         <span>
           Streamflow + Jupiter Lock{" "}
-          <span className="small-dot" aria-hidden="true" /> Updated every 6
-          hours
+          <span className="small-dot" aria-hidden="true" /> Refreshed about
+          every 6 hours
         </span>
         <CopyLink day={resource.data ? selectedDay : undefined} />
       </div>
