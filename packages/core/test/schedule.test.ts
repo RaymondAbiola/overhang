@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { decodeVestingEscrow, type VestingEscrow } from "../src/jupiterLock.ts";
 import { buildSchedules, lockFromStreamflow, lockFromVestingEscrow, type Lock } from "../src/schedule.ts";
-import { decodeStreamflow } from "../src/streamflow.ts";
+import { decodeStreamflow, type StreamflowStream } from "../src/streamflow.ts";
 
 const D = 86_400n;
 const load = (name: string) =>
@@ -111,5 +111,20 @@ describe("buildSchedules", () => {
       }
     }
     expect(checked).toBeGreaterThan(100);
+  });
+
+  it("counts a Streamflow remainder that unlocks one second after the end, on the next day", () => {
+    // ends at the last second of day 102; the period does not divide the span, so 200
+    // tokens are released at end + 1, which is the first second of day 103
+    const s: StreamflowStream = {
+      id: "s", mint: "M", sender: "a", recipient: "b", withdrawnAmount: 0n, canceledAt: 0n,
+      start: 100n * D, end: 102n * D + 86_399n, depositedAmount: 1_000n, period: 100_000n, amountPerPeriod: 400n,
+      cliff: 100n * D, cliffAmount: 0n, closed: false, lastRateChangeTime: 0n, fundsUnlockedAtLastRateChange: 0n,
+    };
+    const [x] = buildSchedules([lockFromStreamflow(s)], 99n * D, 30);
+    const daily = x!.days.reduce((n, d) => n + d.cliff + d.linear, 0n);
+    expect(x!.next7d).toBe(1_000n);
+    expect(daily).toBe(1_000n);
+    expect(x!.days.at(-1)).toEqual({ day: 103, cliff: 0n, linear: 200n, locks: 1 });
   });
 });

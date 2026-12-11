@@ -146,7 +146,9 @@ export function buildSchedules(locks: Lock[], now: bigint, horizonDays = 90): To
 
       // nothing can release before the cliff's day or after the end's day
       const first = l.cliffTime / D > today ? l.cliffTime / D : today;
-      const last = l.end / D < lastDay ? l.end / D : lastDay;
+      // Streamflow releases any remainder one second after `end`, which can be the next day
+      const finalDay = (l.end + 1n) / D;
+      const last = finalDay < lastDay ? finalDay : lastDay;
       let prev = first === today ? atNow : l.unlocked(first * D - 1n);
       for (let d = first; d <= last; d++) {
         const cur = l.unlocked((d + 1n) * D - 1n);
