@@ -36,4 +36,6 @@ for (const f of await readdir(join(src, "recipients"))) {
     await writeFile(join(dst, "recipients", f), JSON.stringify(out));
   }
 }
-console.log(`sample: ${keep.size} tokens, ${wallets} recipient wallets -> ${dst}`);
+// locks in tokens without a page never point at a detail file, so the index is copied whole
+await cp(join(src, "others"), join(dst, "others"), { recursive: true });
+console.log(`sample: ${keep.size} tokens, ${wallets} recipient wallets, plus the other-locks index -> ${dst}`);
