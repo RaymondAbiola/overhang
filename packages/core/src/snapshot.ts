@@ -148,3 +148,8 @@ export interface SearchEntry {
 // recipients/<first character>.json: recipient wallet -> mints it has locks for.
 // Split by the address's first character so a wallet lookup loads one small file.
 export type RecipientIndex = Record<string, string[]>;
+
+// others/<first character>.json: locks a wallet receives in tokens that have no
+// token page, with the reason market context is missing.
+export type OtherLockReason = "no_market" | "no_price" | "excluded";
+export type OtherRecipientIndex = Record<string, { m: string; s: string | null; r: OtherLockReason; n: number }[]>;

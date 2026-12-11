@@ -6,8 +6,8 @@ import type {
   StandardEventsFeature,
 } from "@wallet-standard/features";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
-import type { RecipientIndex, TokenDetail } from "@overhang/core";
-import { fetchData } from "./data";
+import type { OtherRecipientIndex, RecipientIndex, TokenDetail } from "@overhang/core";
+import { DataError, fetchData } from "./data";
 import {
   Arrow,
   Attribution,
@@ -20,7 +20,7 @@ import {
   Value,
   useSummary,
 } from "./components";
-import { date, isSolanaAddress, number, short } from "./lib";
+import { date, explorerLink, isSolanaAddress, number, short } from "./lib";
 
 function isConnectable(
   wallet: Wallet,
@@ -44,6 +44,7 @@ export default function Me() {
   const [connectionError, setConnectionError] = useState("");
   const [connecting, setConnecting] = useState("");
   const [data, setData] = useState<TokenDetail[] | null>(null);
+  const [others, setOthers] = useState<OtherRecipientIndex[string]>([]);
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -87,11 +88,18 @@ export default function Me() {
     setLoading(true);
     setError(null);
     setData(null);
-    void fetchData<RecipientIndex>(
-      `recipients/${address[0]}.json`,
-      controller.signal,
-    )
-      .then(async (index) => {
+    setOthers([]);
+    // a shard that does not exist just means no wallet in it has entries
+    const orEmpty = <T,>(file: string, empty: T) =>
+      fetchData<T>(file, controller.signal).catch((err: unknown) => {
+        if (err instanceof DataError && err.status === 404) return empty;
+        throw err;
+      });
+    void Promise.all([
+      orEmpty<RecipientIndex>(`recipients/${address[0]}.json`, {}),
+      orEmpty<OtherRecipientIndex>(`others/${address[0]}.json`, {}),
+    ])
+      .then(async ([index, otherIndex]) => {
         const mints = index[address] ?? [];
         const results = await Promise.all(
           mints.map((mint) =>
@@ -100,6 +108,7 @@ export default function Me() {
         );
         if (!controller.signal.aborted) {
           setData(results);
+          setOthers(otherIndex[address] ?? []);
           setLoading(false);
         }
       })
@@ -290,14 +299,16 @@ export default function Me() {
               error={error}
               retry={() => setRevision((value) => value + 1)}
             />
-          ) : data?.length ? (
+          ) : data?.length || others.length ? (
             <>
-              <p className="section-description">
-                These tokens have locks for this recipient. The schedule on each
-                token page includes all recipients. A snapshot includes only the
-                largest locks per token.
-              </p>
-              {data.map((detail) => {
+              {data?.length ? (
+                <p className="section-description">
+                  These tokens have locks for this recipient. The schedule on each
+                  token page includes all recipients. A snapshot includes only the
+                  largest locks per token.
+                </p>
+              ) : null}
+              {(data ?? []).map((detail) => {
                 const locks = detail.locks.filter(
                   (lock) => lock.recipient === address,
                 );
@@ -359,7 +370,33 @@ export default function Me() {
                   </article>
                 );
               })}
-              <Attribution />
+              {data?.length ? <Attribution /> : null}
+              {others.length > 0 && (
+                <div className="recipient-others">
+                  <h3>Other locks for this wallet</h3>
+                  <p className="section-description">
+                    This wallet also receives locks in these tokens. Overhang
+                    has no market context for them, so they have no token page.
+                  </p>
+                  <ul>
+                    {others.map((o) => (
+                      <li key={o.m}>
+                        <a href={explorerLink(o.m)} target="_blank" rel="noreferrer">
+                          {o.s ?? short(o.m)} <Arrow diagonal />
+                        </a>{" "}
+                        <span className="muted">
+                          {number(o.n)} {o.n === 1 ? "lock" : "locks"} ·{" "}
+                          {o.r === "excluded"
+                            ? "excluded category (stablecoin, staked, wrapped or bridged asset)"
+                            : o.r === "no_price"
+                              ? "no current Coingecko price"
+                              : "not listed on Coingecko"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </>
           ) : (
             <Empty title="No locks for this wallet in the snapshot">

@@ -15,6 +15,7 @@ import {
   type EventRow,
   type LockRow,
   type MarketSnapshot,
+  type OtherRecipientIndex,
   type RecipientIndex,
   type SearchEntry,
   type SnapshotSummary,
@@ -114,11 +115,15 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
 
   const rows: TokenRow[] = [];
   let excluded = 0;
+  let excludedPriced = 0;
+  const excludedMints = new Set<string>();
   for (const s of schedules) {
     const t = markets.get(s.mint);
     if (!t) continue;
     if (isExcluded(s.mint, t.coingeckoCoinId, excludedIds)) {
       excluded++;
+      excludedMints.add(s.mint);
+      if (t.priceUsd !== null) excludedPriced++;
       continue;
     }
     const m = computeMetrics(s, toMarket(t), nowUnix);
@@ -148,18 +153,37 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
   log(`listed ${rows.length} priced tokens (${reliable.length} reliable), excluded ${excluded}`);
 
   // start from a clean output so tokens that dropped out leave no stale files
-  for (const sub of ["token", "recipients"]) await rm(join(opts.outDir, sub), { recursive: true, force: true });
+  for (const sub of ["token", "recipients", "others"]) await rm(join(opts.outDir, sub), { recursive: true, force: true });
   await mkdir(join(opts.outDir, "token"), { recursive: true });
 
   // per-token detail for every token with a price; tokens with no price at all
   // only count towards coverage
   const listed = new Map(rows.filter((r) => r.priceUsd !== null).map((r) => [r.mint, r]));
   const locksByMint = new Map<string, Lock[]>();
+  // a wallet's locks in tokens without a page still belong in its lookup, with the
+  // reason the market context is missing
+  const others = new Map<string, OtherRecipientIndex>();
+  const otherCounts = new Map<string, Map<string, number>>();
   for (const l of liveLocks) {
-    if (!listed.has(l.mint)) continue;
+    if (!listed.has(l.mint)) {
+      const byMint = otherCounts.get(l.recipient) ?? otherCounts.set(l.recipient, new Map()).get(l.recipient)!;
+      byMint.set(l.mint, (byMint.get(l.mint) ?? 0) + 1);
+      continue;
+    }
     const list = locksByMint.get(l.mint);
     if (list) list.push(l);
     else locksByMint.set(l.mint, [l]);
+  }
+  for (const [wallet, byMint] of otherCounts) {
+    const shardKey = wallet[0]!;
+    const shard = others.get(shardKey) ?? others.set(shardKey, {}).get(shardKey)!;
+    shard[wallet] = [...byMint]
+      .map(([m, n]) => {
+        const t = markets.get(m);
+        const r = excludedMints.has(m) ? ("excluded" as const) : t ? ("no_price" as const) : ("no_market" as const);
+        return { m, s: t?.symbol ?? null, r, n };
+      })
+      .sort((a, b) => b.n - a.n || (a.m < b.m ? -1 : 1));
   }
   const recipients = new Map<string, RecipientIndex>();
   for (const [mint, locks] of locksByMint) {
@@ -209,7 +233,8 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
       streamflow: { program: STREAMFLOW_PROGRAM_ID, scanned: sf.scanned, live: sf.live.length, tokens: new Set(sf.live.map((s) => s.mint)).size },
       jupiterLock: { program: JUPITER_LOCK_PROGRAM_ID, scanned: jl.scanned, live: jl.live.length, tokens: new Set(jl.live.map((e) => e.mint)).size },
     },
-    coverage: { tokensWithLocks: mints.length, tokensPriced: rows.length + excluded, tokensExcluded: excluded, tokensReliable: reliable.length },
+    // only tokens with an actual current price, including excluded ones that have one
+    coverage: { tokensWithLocks: mints.length, tokensPriced: listed.size + excludedPriced, tokensExcluded: excluded, tokensReliable: reliable.length },
     headline: {
       unlock30dUsd: in30.reduce((n, r) => n + (r.next30dUsd ?? 0), 0),
       tokensUnlocking30d: in30.length,
@@ -227,6 +252,8 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
   await writeJson(join(opts.outDir, "search.json"), search);
   await mkdir(join(opts.outDir, "recipients"), { recursive: true });
   for (const [key, shard] of recipients) await writeJson(join(opts.outDir, "recipients", `${key}.json`), shard);
+  await mkdir(join(opts.outDir, "others"), { recursive: true });
+  for (const [key, shard] of others) await writeJson(join(opts.outDir, "others", `${key}.json`), shard);
 
   if (opts.study !== false) {
     const closed = await scanStreamflowClosed(opts.rpcUrl);

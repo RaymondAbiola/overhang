@@ -10,6 +10,9 @@ import {
   type TokenDetail,
   type TokenRow,
   bytesToBase58,
+  decodeVestingEscrow,
+  vestingTotal,
+  vestingUnlocked,
 } from "@overhang/core";
 import bs58 from "bs58";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -108,9 +111,26 @@ describe("runPipeline on recorded mainnet accounts", () => {
     const search = read<SearchEntry[]>("search.json");
     expect(tokens.length).toBe(summary.coverage.tokensReliable);
     expect(tokens.every((t) => t.reliable && t.flags.length === 0)).toBe(true);
-    // the unpriced token is counted but never listed
+    // the unpriced token is never listed, and coverage counts only tokens with a real price
     expect(search.some((s) => s.m === firstLiveMint)).toBe(false);
-    expect(summary.coverage.tokensPriced).toBe(search.length + 1);
+    expect(summary.coverage.tokensPriced).toBe(search.length);
+
+    // every wallet with a live lock can be looked up: priced tokens in recipients/,
+    // everything else in others/ with the reason market context is missing
+    const others: Record<string, { m: string; s: string | null; r: string; n: number }[]> = {};
+    for (const f of readdirSync(join(out, "others"))) Object.assign(others, read<typeof others>(`others/${f}`));
+    const priced: Record<string, string[]> = {};
+    for (const f of readdirSync(join(out, "recipients"))) Object.assign(priced, read<typeof priced>(`recipients/${f}`));
+    const unpricedEntries = Object.values(others).flat().filter((o) => o.m === firstLiveMint);
+    expect(unpricedEntries.length).toBeGreaterThan(0);
+    expect(unpricedEntries.every((o) => o.r === "no_price" && o.n > 0)).toBe(true);
+    const liveRecipients = new Set(
+      jl.accounts
+        .map((a) => decodeVestingEscrow(a.id, Buffer.from(a.data, "base64")))
+        .filter((e) => e.cancelledAt === 0n && vestingUnlocked(e, NOW) < vestingTotal(e))
+        .map((e) => e.recipient),
+    );
+    for (const w of liveRecipients) expect(w in priced || w in others, w).toBe(true);
 
     // a detail file for every searchable token, and nothing else
     const details = readdirSync(join(out, "token")).sort();

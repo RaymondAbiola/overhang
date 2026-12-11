@@ -72,6 +72,8 @@ export {
   type DayRow,
   type EventRow,
   type LockRow,
+  type OtherLockReason,
+  type OtherRecipientIndex,
   type RecipientIndex,
   type SearchEntry,
   type SnapshotSummary,
