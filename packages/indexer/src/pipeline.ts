@@ -5,6 +5,7 @@ import {
   DETAIL_LOCK_LIMIT,
   EXCLUDED_CATEGORIES,
   JUPITER_LOCK_PROGRAM_ID,
+  type CliffEvent,
   type Lock,
   SECONDS_PER_DAY,
   SNAPSHOT_VERSION,
@@ -35,6 +36,7 @@ import {
   summarize,
   windowReturns,
   withinTokenExcess,
+  withinTokenGap,
 } from "@overhang/core";
 import type { CoingeckoData, TokenMarket } from "./coingecko.ts";
 import { mapLimit } from "./pool.ts";
@@ -256,11 +258,10 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
   for (const [key, shard] of others) await writeJson(join(opts.outDir, "others", `${key}.json`), shard);
 
   if (opts.study !== false) {
-    const closed = await scanStreamflowClosed(opts.rpcUrl);
+    const streams = mergeStreams(sf.all, await scanStreamflowClosed(opts.rpcUrl));
     // a stream cancelled before its cliff never released the cliff
     const pastLocks: Lock[] = [
-      ...sf.all.filter((s) => s.canceledAt === 0n || s.canceledAt >= s.cliff).map(lockFromStreamflow),
-      ...closed.filter((s) => s.canceledAt === 0n || s.canceledAt >= s.cliff).map(lockFromStreamflow),
+      ...streams.filter((s) => s.canceledAt === 0n || s.canceledAt >= s.cliff).map(lockFromStreamflow),
       // a cliff before the cancellation was released; one after it never was
       ...jl.all.filter((e) => e.cancelledAt === 0n || e.cancelledAt >= e.cliffTime).map(lockFromVestingEscrow),
     ];
@@ -274,6 +275,22 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
   return summary;
 }
 
+// The closed-stream scan runs after the open one, so a stream that closed in
+// between comes back from both; keep one copy, the later closed state.
+export function mergeStreams<T extends { id: string }>(open: T[], closed: T[]): T[] {
+  const ids = new Set(closed.map((s) => s.id));
+  return [...open.filter((s) => !ids.has(s.id)), ...closed];
+}
+
+// Events to measure are cliffs whose whole after-window has happened. Ordinary
+// windows must stay clear of every known cliff, recent and future ones too: a cliff
+// too new to measure still moves the price.
+export function studyCliffs(locks: Lock[], now: bigint): { measurable: CliffEvent[]; known: Map<string, CliffEvent[]> } {
+  const known = new Map<string, CliffEvent[]>();
+  for (const e of cliffEvents(locks, 2n ** 63n)) (known.get(e.mint) ?? known.set(e.mint, []).get(e.mint)!).push(e);
+  return { measurable: cliffEvents(locks, now - BigInt(STUDY.postDays + 1) * D), known };
+}
+
 async function runStudy(
   locks: Lock[],
   now: bigint,
@@ -282,7 +299,7 @@ async function runStudy(
   log: (msg: string) => void,
 ): Promise<StudyResult> {
   // only events whose whole after-window has already happened
-  const allCliffs = cliffEvents(locks, now - BigInt(STUDY.postDays + 1) * D);
+  const { measurable: allCliffs, known: knownCliffs } = studyCliffs(locks, now);
   const eventMints = [...new Set(allCliffs.map((e) => e.mint))];
   log(`study: ${allCliffs.length} cliff days on ${eventMints.length} tokens`);
 
@@ -326,7 +343,8 @@ async function runStudy(
     if (!t) return { rows, plac, skips: (skip("no_market", evs.length), skips) };
     if (isExcluded(mint, t.coingeckoCoinId, excludedIds)) return { rows, plac, skips: (skip("excluded", evs.length), skips) };
     const supply = t.normalizedTotalSupply;
-    const { kept: separate, material, underShare, overlapping } = selectStudyEvents(evs, t.decimals, supply, MIN_EVENT_SUPPLY_SHARE);
+    const { kept: separate, underShare, overlapping } = selectStudyEvents(evs, t.decimals, supply, MIN_EVENT_SUPPLY_SHARE);
+    const material = selectStudyEvents(knownCliffs.get(mint) ?? [], t.decimals, supply, MIN_EVENT_SUPPLY_SHARE).material;
     skip("under_1pct_of_supply", underShare);
     skip("overlaps_earlier_event", overlapping);
     if (separate.length === 0) return { rows, plac, skips };
@@ -387,13 +405,19 @@ async function runStudy(
   });
   skipped.no_ordinary_window = measured.length - out.length;
 
-  const pick = (k: "pre" | "post" | "full") => out.map((e) => e[k]);
+  type K = "pre" | "post" | "full";
   const matchedTokens = new Set(out.map((e) => e.mint));
   const ordinary = placebo.filter((p) => matchedTokens.has(p.mint));
-  const pickP = (k: "pre" | "post" | "full") => ordinary.map((e) => e[k]);
-  const gapOf = (k: "pre" | "post" | "full", seed: number) => {
-    const s = summarize(out.map((e) => e.excess[k]), seed);
-    return { gap: s.median, ci: s.ci };
+  // intervals resample whole tokens: windows from one token are not independent
+  const sumOf = (rows: { mint: string; pre: number; post: number; full: number }[], k: K, seed: number) =>
+    summarize(rows.map((r) => r[k]), seed, rows.map((r) => r.mint));
+  const gapOf = (events: EventRow[], k: K, seed: number) => {
+    const g = withinTokenGap(
+      events.map((e) => ({ mint: e.mint, value: e[k] })),
+      ordinary.map((p) => ({ mint: p.mint, value: p[k] })),
+      seed,
+    );
+    return { gap: g.gap, ci: g.ci };
   };
   const seed = seedFrom("overhang-study");
   return {
@@ -404,16 +428,18 @@ async function runStudy(
     events: out.sort((a, b) => b.day - a.day),
     placebo: ordinary,
     summary: {
-      events: { pre: summarize(pick("pre"), seed), post: summarize(pick("post"), seed + 1), full: summarize(pick("full"), seed + 2) },
-      placebo: { pre: summarize(pickP("pre"), seed + 3), post: summarize(pickP("post"), seed + 4), full: summarize(pickP("full"), seed + 5) },
-      gap: { pre: gapOf("pre", seed + 6), post: gapOf("post", seed + 7), full: gapOf("full", seed + 8) },
+      events: { pre: sumOf(out, "pre", seed), post: sumOf(out, "post", seed + 1), full: sumOf(out, "full", seed + 2) },
+      placebo: { pre: sumOf(ordinary, "pre", seed + 3), post: sumOf(ordinary, "post", seed + 4), full: sumOf(ordinary, "full", seed + 5) },
+      gap: { pre: gapOf(out, "pre", seed + 6), post: gapOf(out, "post", seed + 7), full: gapOf(out, "full", seed + 8) },
       tokens: matchedTokens.size,
       bySize: SIZE_BUCKETS.map((b, i) => ({
         ...b,
-        full: summarize(
-          out.filter((e) => e.daysOfVolume >= b.minDays && (b.maxDays === null || e.daysOfVolume < b.maxDays)).map((e) => e.excess.full),
-          seed + 10 + i,
-        ),
+        full: (() => {
+          const rows = out.filter((e) => e.daysOfVolume >= b.minDays && (b.maxDays === null || e.daysOfVolume < b.maxDays));
+          const s = summarize(rows.map((e) => e.excess.full));
+          const g = gapOf(rows, "full", seed + 10 + i);
+          return { ...s, median: g.gap, ci: g.ci };
+        })(),
       })),
     },
   };

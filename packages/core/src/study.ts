@@ -31,6 +31,8 @@ export const STUDY = {
   minMedianPreVolumeUsd: 5_000,
   placeboPerToken: 10,
   bootstrapSamples: 2_000,
+  // fewer tokens than this and a bootstrap interval says more than the data can
+  minIntervalTokens: 10,
 } as const;
 
 export function cliffEvents(locks: Lock[], beforeUnix: bigint): CliffEvent[] {
@@ -99,8 +101,9 @@ export function windowReturns(day: number, token: Map<number, DayBar>, sol: Map<
   if (!ta || !tb || !tc || !sa || !sb || !sc) return "missing_prices";
   if ([ta, tb, tc, sa, sb, sc].some((x) => !(x.close > 0))) return "missing_prices";
 
+  // volume over the 30 days before; close(day-31) is only the return's starting point
   const vols: number[] = [];
-  for (let d = a; d <= b; d++) {
+  for (let d = a + 1; d <= b; d++) {
     const bar = token.get(d);
     if (bar && bar.volumeUsd > 0) vols.push(bar.volumeUsd);
   }
@@ -151,21 +154,39 @@ export interface Summary {
   ci: [number, number];
 }
 
-export function summarize(xs: number[], seed = 1): Summary {
-  if (xs.length === 0) return { n: 0, median: Number.NaN, mean: Number.NaN, shareNegative: Number.NaN, ci: [Number.NaN, Number.NaN] };
-  const rnd = mulberry32(seed);
-  const meds: number[] = [];
-  for (let i = 0; i < STUDY.bootstrapSamples; i++) {
-    const sample = xs.map(() => xs[Math.floor(rnd() * xs.length)]!);
-    meds.push(median(sample));
-  }
+const NO_CI: [number, number] = [Number.NaN, Number.NaN];
+
+function percentileCi(meds: number[]): [number, number] {
   meds.sort((a, b) => a - b);
+  return [meds[Math.floor(0.025 * meds.length)]!, meds[Math.floor(0.975 * meds.length)]!];
+}
+
+const pickFrom = <T>(xs: T[], rnd: () => number): T[] => xs.map(() => xs[Math.floor(rnd() * xs.length)]!);
+
+function groupBy<T>(xs: T[], key: (x: T) => string): T[][] {
+  const m = new Map<string, T[]>();
+  for (const x of xs) (m.get(key(x)) ?? m.set(key(x), []).get(key(x))!).push(x);
+  return [...m.values()];
+}
+
+// With `groups` (one label per value, e.g. the token), the bootstrap resamples whole
+// groups, because windows from one token move together and are not independent draws.
+export function summarize(xs: number[], seed = 1, groups?: string[]): Summary {
+  if (xs.length === 0) return { n: 0, median: Number.NaN, mean: Number.NaN, shareNegative: Number.NaN, ci: NO_CI };
+  const rnd = mulberry32(seed);
+  const clusters = groups ? groupBy(xs.map((x, i) => ({ x, g: groups[i]! })), (v) => v.g).map((c) => c.map((v) => v.x)) : xs.map((x) => [x]);
+  let ci = NO_CI;
+  if (!groups || clusters.length >= STUDY.minIntervalTokens) {
+    const meds: number[] = [];
+    for (let i = 0; i < STUDY.bootstrapSamples; i++) meds.push(median(pickFrom(clusters, rnd).flat()));
+    ci = percentileCi(meds);
+  }
   return {
     n: xs.length,
     median: median(xs),
     mean: xs.reduce((s, x) => s + x, 0) / xs.length,
     shareNegative: xs.filter((x) => x < 0).length / xs.length,
-    ci: [meds[Math.floor(0.025 * meds.length)]!, meds[Math.floor(0.975 * meds.length)]!],
+    ci,
   };
 }
 
@@ -180,8 +201,7 @@ export function medianGap(events: number[], placebo: number[], seed = 1): { gap:
     const p = placebo.map(() => placebo[Math.floor(rnd() * placebo.length)]!);
     gaps.push(median(e) - median(p));
   }
-  gaps.sort((a, b) => a - b);
-  return { gap: median(events) - median(placebo), ci: [gaps[Math.floor(0.025 * gaps.length)]!, gaps[Math.floor(0.975 * gaps.length)]!] };
+  return { gap: median(events) - median(placebo), ci: percentileCi(gaps) };
 }
 
 // Up to `count` ordinary days for the same token: full window available, well away
@@ -233,3 +253,34 @@ export function withinTokenExcess(
 }
 
 export const asPercent = (logReturn: number) => Math.expm1(logReturn);
+
+// Median of the within-token excess, with an interval from a two-stage bootstrap:
+// resample tokens, then within each token resample its ordinary windows (so the
+// baseline is re-estimated, not taken as known) and its events. Events of one token
+// share a baseline, so they move together; resampling tokens keeps that.
+// Below `minIntervalTokens` tokens the interval is left out rather than overstated.
+export function withinTokenGap(
+  events: { mint: string; value: number }[],
+  placebo: { mint: string; value: number }[],
+  seed = 1,
+): { gap: number; ci: [number, number]; tokens: number } {
+  const base = new Map(groupBy(placebo, (p) => p.mint).map((g) => [g[0]!.mint, g.map((p) => p.value)]));
+  const tokens = groupBy(events.filter((e) => base.has(e.mint)), (e) => e.mint).map((g) => ({
+    events: g.map((e) => e.value),
+    ordinary: base.get(g[0]!.mint)!,
+  }));
+  if (tokens.length === 0) return { gap: Number.NaN, ci: NO_CI, tokens: 0 };
+  const gap = median(tokens.flatMap((t) => t.events.map((v) => v - median(t.ordinary))));
+  if (tokens.length < STUDY.minIntervalTokens) return { gap, ci: NO_CI, tokens: tokens.length };
+  const rnd = mulberry32(seed);
+  const meds: number[] = [];
+  for (let i = 0; i < STUDY.bootstrapSamples; i++) {
+    const xs: number[] = [];
+    for (const t of pickFrom(tokens, rnd)) {
+      const b = median(pickFrom(t.ordinary, rnd));
+      for (const v of pickFrom(t.events, rnd)) xs.push(v - b);
+    }
+    meds.push(median(xs));
+  }
+  return { gap, ci: percentileCi(meds), tokens: tokens.length };
+}

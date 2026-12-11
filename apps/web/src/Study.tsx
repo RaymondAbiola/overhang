@@ -10,6 +10,7 @@ import {
   leadingWindow,
   usableGap,
   usableSummary,
+  validInterval,
   windowLabel,
 } from "./study-data";
 import type { WindowKey } from "./study-data";
@@ -312,6 +313,13 @@ export default function Study() {
       pre_percent: Math.expm1(event.pre) * 100,
       post_percent: Math.expm1(event.post) * 100,
       full_percent: Math.expm1(event.full) * 100,
+      // each event minus the median of its own token's ordinary windows: the headline's inputs
+      excess_pre: event.excess.pre,
+      excess_post: event.excess.post,
+      excess_full: event.excess.full,
+      excess_pre_percent: Math.expm1(event.excess.pre) * 100,
+      excess_post_percent: Math.expm1(event.excess.post) * 100,
+      excess_full_percent: Math.expm1(event.excess.full) * 100,
     }));
     download(
       format === "json"
@@ -330,6 +338,12 @@ export default function Study() {
             "pre_percent",
             "post_percent",
             "full_percent",
+            "excess_pre",
+            "excess_post",
+            "excess_full",
+            "excess_pre_percent",
+            "excess_post_percent",
+            "excess_full_percent",
           ]),
       `overhang-study-events.${format}`,
       format === "json" ? "application/json" : "text/csv;charset=utf-8",
@@ -416,9 +430,11 @@ export default function Study() {
                       : "No usable events"}
                   </td>
                   <td data-label="95% interval">
-                    {bucket.full.n
-                      ? `${logPercent(bucket.full.ci[0])} to ${logPercent(bucket.full.ci[1])}`
-                      : "Not available"}
+                    {!bucket.full.n
+                      ? "Not available"
+                      : validInterval(bucket.full.ci)
+                        ? `${logPercent(bucket.full.ci[0])} to ${logPercent(bucket.full.ci[1])}`
+                        : "Too few tokens for an interval"}
                   </td>
                 </tr>
               ))}
@@ -491,15 +507,17 @@ export default function Study() {
               <dd>
                 Up to {number(params.placeboPerToken)} comparison windows per
                 token, each at least {number(params.minGapDays)} days from any
-                cliff releasing {percent(params.minEventSupplyShare ?? 0.01)} of
-                supply or more
+                known cliff releasing{" "}
+                {percent(params.minEventSupplyShare ?? 0.01)} of supply or more,
+                including cliffs too recent to measure
               </dd>
             </div>
             <div>
               <dt>Uncertainty</dt>
               <dd>
                 95% bootstrap intervals from {number(params.bootstrapSamples)}{" "}
-                resamples
+                resamples of whole tokens; none below{" "}
+                {number(params.minIntervalTokens ?? 10)} tokens
               </dd>
             </div>
           </dl>
@@ -509,7 +527,9 @@ export default function Study() {
             pre-event period to the end of the post-event period. The
             difference is each event’s return minus the median return of its
             own token’s ordinary windows; we report the median of those
-            differences, with a bootstrap interval over events.
+            differences. The interval resamples tokens, then each token’s
+            ordinary windows and events, so a baseline estimated from few
+            windows widens it, and events that share a token count as related.
           </p>
           <p>
             The lead uses a window whose 95% interval for the difference

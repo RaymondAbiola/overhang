@@ -9,7 +9,12 @@ import {
   type StudyResult,
   type TokenDetail,
   type TokenRow,
+  type DayBar,
+  type Lock,
+  STUDY,
   bytesToBase58,
+  placeboDays,
+  selectStudyEvents,
   decodeVestingEscrow,
   vestingTotal,
   vestingUnlocked,
@@ -17,7 +22,7 @@ import {
 import bs58 from "bs58";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoingeckoData } from "../src/coingecko.ts";
-import { SOLANA_MAINNET_DAY, benchmarkStartDay, runPipeline } from "../src/pipeline.ts";
+import { SOLANA_MAINNET_DAY, benchmarkStartDay, mergeStreams, runPipeline, studyCliffs } from "../src/pipeline.ts";
 
 const load = (name: string) =>
   JSON.parse(readFileSync(new URL(`../../core/test/fixtures/${name}`, import.meta.url), "utf8")) as {
@@ -180,5 +185,38 @@ describe("benchmarkStartDay", () => {
   it("never reaches back before Solana mainnet, even for cliffs dated near 1970", () => {
     expect(benchmarkStartDay([3, 20_000])).toBe(SOLANA_MAINNET_DAY);
     expect(benchmarkStartDay([20_100, 20_000])).toBe(20_000);
+  });
+});
+
+describe("studyCliffs", () => {
+  const D = 86_400n;
+  const today = 20_500;
+  const lock = (cliffDay: number): Lock => ({
+    source: "streamflow", id: `l${cliffDay}`, mint: "A", recipient: "r", funder: "f",
+    total: 1_000n, cliffTime: BigInt(cliffDay) * D + 3_600n, cliffAmount: 500n, end: BigInt(cliffDay + 100) * D,
+    unlocked: () => 0n, nextReleaseAfter: () => null,
+  });
+  const bars = new Map<number, DayBar>();
+  for (let d = today - 400; d < today; d++) bars.set(d, { day: d, close: 1, volumeUsd: 10_000 });
+
+  it("keeps ordinary windows away from a cliff too recent to measure", () => {
+    const recent = today - 5;
+    const { measurable, known } = studyCliffs([lock(today - 300), lock(recent)], BigInt(today) * D);
+    expect(measurable.map((e) => e.day)).toEqual([today - 300]);
+    const material = selectStudyEvents(known.get("A")!, 0, 1_000, 0.01).material.map((e) => e.day);
+    expect(material).toContain(recent);
+    const days = placeboDays("A", bars, material, 50);
+    expect(days.length).toBeGreaterThan(0);
+    for (const d of days) expect(Math.abs(d - recent)).toBeGreaterThanOrEqual(STUDY.minGapDays);
+    // measured cliffs alone would let an ordinary window sit on top of the recent one
+    const loose = placeboDays("A", bars, measurable.map((e) => e.day), 50);
+    expect(loose.some((d) => Math.abs(d - recent) < STUDY.minGapDays)).toBe(true);
+  });
+});
+
+describe("mergeStreams", () => {
+  it("counts a stream that closed between the two scans once, in its closed state", () => {
+    const merged = mergeStreams([{ id: "s", closed: false }, { id: "u", closed: false }], [{ id: "s", closed: true }, { id: "t", closed: true }]);
+    expect(merged).toEqual([{ id: "u", closed: false }, { id: "s", closed: true }, { id: "t", closed: true }]);
   });
 });

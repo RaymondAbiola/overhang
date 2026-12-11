@@ -9,7 +9,7 @@ type Gap = StudyResult["summary"]["gap"][WindowKey];
 export const finite = (value: number | null | undefined): value is number =>
   value != null && Number.isFinite(value);
 
-const validInterval = (ci: [number, number]) =>
+export const validInterval = (ci: [number, number]) =>
   ci.every(finite) && ci[0] <= ci[1] && ci.every((v) => finite(Math.expm1(v)));
 
 export function usableSummary(summary: Summary): boolean {

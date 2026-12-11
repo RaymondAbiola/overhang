@@ -60,6 +60,7 @@ export {
   summarize,
   windowReturns,
   withinTokenExcess,
+  withinTokenGap,
   type CliffEvent,
   type DayBar,
   type Excess,

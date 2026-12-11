@@ -12,6 +12,7 @@ import {
   summarize,
   windowReturns,
   withinTokenExcess,
+  withinTokenGap,
 } from "../src/study.ts";
 
 const D = 86_400n;
@@ -115,6 +116,16 @@ describe("windowReturns", () => {
     expect(windowReturns(200, gap, sol)).toBe("missing_prices");
     expect(windowReturns(200, series(0, 400, () => 1, 100), sol)).toBe("thin_trading");
   });
+
+  it("counts traded days over the 30 days before only, not the extra starting close", () => {
+    // traded on day-31 and on 19 of the 30 days before: one short of the 20 required
+    const tok = series(0, 400, () => 1, 0);
+    tok.set(169, { day: 169, close: 1, volumeUsd: 10_000 });
+    for (let d = 181; d <= 199; d++) tok.set(d, { day: d, close: 1, volumeUsd: 10_000 });
+    expect(windowReturns(200, tok, sol)).toBe("thin_trading");
+    tok.set(180, { day: 180, close: 1, volumeUsd: 10_000 });
+    expect(typeof windowReturns(200, tok, sol)).toBe("object");
+  });
 });
 
 describe("statistics", () => {
@@ -131,6 +142,16 @@ describe("statistics", () => {
     expect(a.ci[1]).toBeGreaterThanOrEqual(a.median);
     expect(a.n).toBe(200);
     expect(a.shareNegative).toBe(0.5);
+  });
+
+  it("resamples whole tokens when given groups, and leaves out an interval for too few", () => {
+    const xs = Array.from({ length: 40 }, (_, i) => (i % 4) / 10);
+    // four tokens with ten windows each: too few tokens for an honest interval
+    const few = summarize(xs, 5, xs.map((_, i) => `t${i % 4}`));
+    expect(few.median).toBeCloseTo(summarize(xs, 5).median, 12);
+    expect(few.ci.every(Number.isNaN)).toBe(true);
+    const many = summarize(xs, 5, xs.map((_, i) => `t${i % 20}`));
+    expect(many.ci.every(Number.isFinite)).toBe(true);
   });
 
   it("finds a clear gap between event and placebo medians", () => {
@@ -174,5 +195,35 @@ describe("withinTokenExcess", () => {
     expect(a!.full).toBeCloseTo(-0.2, 12);
     // a token with no ordinary window is not compared at all
     expect(b).toBeNull();
+  });
+});
+
+describe("withinTokenGap", () => {
+  const ev = (mint: string, value: number) => ({ mint, value });
+
+  it("gives no interval for one event, however its controls vary", () => {
+    const g = withinTokenGap([ev("A", -0.3)], [ev("A", -0.5), ev("A", 0), ev("A", 0.6)], 1);
+    expect(g.gap).toBeCloseTo(-0.3, 12);
+    expect(g.tokens).toBe(1);
+    expect(g.ci.every(Number.isNaN)).toBe(true);
+  });
+
+  it("widens the interval when each token's ordinary windows disagree", () => {
+    const mints = Array.from({ length: 30 }, (_, i) => `T${i}`);
+    const events = mints.map((m, i) => ev(m, -0.05 + (i % 5) / 100));
+    const tight = mints.flatMap((m) => [ev(m, 0), ev(m, 0), ev(m, 0)]);
+    const loose = mints.flatMap((m) => [ev(m, -0.4), ev(m, 0), ev(m, 0.4)]);
+    const a = withinTokenGap(events, tight, 9);
+    const b = withinTokenGap(events, loose, 9);
+    // same point estimate, since each token's ordinary median is 0 either way
+    expect(b.gap).toBeCloseTo(a.gap, 12);
+    expect(b.ci[1] - b.ci[0]).toBeGreaterThan(a.ci[1] - a.ci[0]);
+    expect(withinTokenGap(events, loose, 9)).toEqual(b);
+  });
+
+  it("leaves out events whose token has no ordinary window", () => {
+    const g = withinTokenGap([ev("A", -0.1), ev("B", 5)], [ev("A", 0)], 1);
+    expect(g.gap).toBeCloseTo(-0.1, 12);
+    expect(g.tokens).toBe(1);
   });
 });
