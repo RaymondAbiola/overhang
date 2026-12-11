@@ -94,16 +94,28 @@ export const sourceLink = (address: string, source: LockSource) =>
   source === "streamflow"
     ? `https://app.streamflow.finance/contract/solana/mainnet/${encodeURIComponent(address)}`
     : `https://lock.jup.ag/escrow/${encodeURIComponent(address)}`;
-export const date = (day: number, options?: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(undefined, {
+// Lock contracts can store times far beyond what a JavaScript Date can hold
+// (one real cliff is 809,515,294,771,598 seconds). Format those as text, not a crash.
+export const OUT_OF_RANGE_DATE = "Date out of range";
+const MAX_DATE_MS = 8.64e15;
+const validMs = (ms: number) => Number.isFinite(ms) && Math.abs(ms) <= MAX_DATE_MS;
+
+export const date = (day: number, options?: Intl.DateTimeFormatOptions) => {
+  const ms = day * DAY * 1000;
+  if (!validMs(ms)) return OUT_OF_RANGE_DATE;
+  return new Intl.DateTimeFormat(undefined, {
     day: "numeric",
     month: "short",
     year: "numeric",
     ...options,
     timeZone: "UTC",
-  }).format(new Date(day * DAY * 1000));
-export const timestamp = (unix: number) =>
-  `${new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(new Date(unix * 1000))} UTC`;
+  }).format(new Date(ms));
+};
+export const timestamp = (unix: number) => {
+  const ms = unix * 1000;
+  if (!validMs(ms)) return OUT_OF_RANGE_DATE;
+  return `${new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(new Date(ms))} UTC`;
+};
 
 export const PRESSURE_THRESHOLDS = {
   volume: { notable: 1, heavy: 5 },

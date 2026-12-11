@@ -5,6 +5,8 @@ import {
   bucketDays,
   calendarFile,
   csv,
+  date,
+  DAY,
   isSolanaAddress,
   liquidityShare,
   logPercent,
@@ -12,10 +14,12 @@ import {
   missing,
   money,
   number,
+  OUT_OF_RANGE_DATE,
   percent,
   pressureOf,
   price,
   ratio,
+  timestamp,
 } from "./lib";
 
 describe("formatting real market edge cases", () => {
@@ -145,5 +149,18 @@ describe("ranking page size", () => {
   it("starts phones on fewer, taller cards and desktops on the full table", () => {
     expect(rankingPage(true)).toEqual({ first: 5, more: 10 });
     expect(rankingPage(false)).toEqual({ first: 15, more: 30 });
+  });
+});
+
+describe("dates from lock contracts", () => {
+  it("formats out-of-range on-chain times as text instead of throwing", () => {
+    // real cliff times from the ROOM and apelink locks in the 10 Dec 2026 snapshot
+    for (const seconds of [809_515_294_771_598, 2_592_001_789_171_546]) {
+      expect(() => date(seconds / DAY)).not.toThrow();
+      expect(date(seconds / DAY)).toBe(OUT_OF_RANGE_DATE);
+      expect(timestamp(seconds)).toBe(OUT_OF_RANGE_DATE);
+    }
+    expect(date(Number.NaN)).toBe(OUT_OF_RANGE_DATE);
+    expect(date(20_800)).not.toBe(OUT_OF_RANGE_DATE);
   });
 });
