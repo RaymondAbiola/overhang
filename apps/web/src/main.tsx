@@ -9,7 +9,7 @@ import "@fontsource/ibm-plex-sans/latin-400.css";
 import "@fontsource/ibm-plex-sans/latin-500.css";
 import "@fontsource/ibm-plex-sans/latin-600.css";
 import "./style.css";
-import { useData } from "./data";
+import { SNAPSHOT_CHANGED, useData } from "./data";
 import {
   Arrow,
   Attribution,
@@ -71,6 +71,12 @@ class ErrorBoundary extends Component<
 
 function App() {
   const resource = useData<SnapshotSummary>("summary.json");
+  const reloadSummary = resource.retry;
+  useEffect(() => {
+    window.addEventListener(SNAPSHOT_CHANGED, reloadSummary);
+    return () => window.removeEventListener(SNAPSHOT_CHANGED, reloadSummary);
+    // retry only bumps a counter, so the first one stays valid
+  }, []);
   const [route, setRoute] = useState(window.location.hash || "#/");
   const [now, setNow] = useState(Date.now());
   const main = useRef<HTMLElement>(null);

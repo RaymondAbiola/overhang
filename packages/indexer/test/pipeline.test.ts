@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -103,12 +103,18 @@ describe("runPipeline on recorded mainnet accounts", () => {
     const firstLiveMint = bytesToBase58(Buffer.from(jl.accounts[0]!.data, "base64").subarray(40, 72));
     const cgFetch = fakeCoingecko(firstLiveMint);
     const cg = new CoingeckoData({ apiKey: "k", tier: "pro", requestsPerMinute: 600_000, fetchImpl: cgFetch });
-    const out = mkdtempSync(join(tmpdir(), "overhang-snap-"));
+    const top = mkdtempSync(join(tmpdir(), "overhang-snap-"));
+    // the flat layout of earlier versions, and a file the pipeline does not own
+    writeFileSync(join(top, "tokens.json"), "[]");
+    writeFileSync(join(top, "notes.txt"), "keep");
 
-    const summary = await runPipeline({ rpcUrl: "http://rpc.test", cg, outDir: out, now: NOW });
+    const summary = await runPipeline({ rpcUrl: "http://rpc.test", cg, outDir: top, now: NOW });
 
+    // summary.json at the top, everything else in the folder named by its time
+    expect(readdirSync(top).sort()).toEqual([String(NOW), "notes.txt", "summary.json"]);
+    const out = join(top, String(NOW));
     const read = <T>(p: string) => JSON.parse(readFileSync(join(out, p), "utf8")) as T;
-    const written = read<SnapshotSummary>("summary.json");
+    const written = JSON.parse(readFileSync(join(top, "summary.json"), "utf8")) as SnapshotSummary;
     expect(written).toEqual(summary);
     expect(written.coingeckoCalls).toBe(cgFetch.mock.calls.length);
 
@@ -178,6 +184,12 @@ describe("runPipeline on recorded mainnet accounts", () => {
     // the fake makes every cliff material and every price flat, so events are measured and move zero
     expect(study.events.length).toBeGreaterThan(0);
     for (const e of study.events) expect(e.full).toBeCloseTo(0, 12);
+
+    // a later calendar-only run replaces the old folder and carries the study over
+    const later = NOW + 3_600n;
+    await runPipeline({ rpcUrl: "http://rpc.test", cg, outDir: top, now: later, study: false });
+    expect(readdirSync(top).sort()).toEqual([String(later), "notes.txt", "summary.json"]);
+    expect(JSON.parse(readFileSync(join(top, String(later), "study.json"), "utf8"))).toEqual(study);
   });
 });
 

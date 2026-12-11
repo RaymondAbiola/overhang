@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   ATTRIBUTION,
@@ -95,6 +95,24 @@ async function writeJson(path: string, value: unknown): Promise<void> {
   await writeFile(path, JSON.stringify(value));
 }
 
+async function previousSnapshotDir(outDir: string): Promise<string | null> {
+  try {
+    const prev = JSON.parse(await readFile(join(outDir, "summary.json"), "utf8")) as { asOfUnix?: unknown };
+    return typeof prev.asOfUnix === "number" ? String(prev.asOfUnix) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Only folders this pipeline names (all digits) and the flat layout it used
+// before; anything else in the output directory is left alone.
+const LEGACY = new Set(["token", "recipients", "others", "tokens.json", "search.json", "study.json"]);
+async function removeOldSnapshots(outDir: string, keep: string): Promise<void> {
+  for (const name of await readdir(outDir)) {
+    if (name !== keep && (/^\d+$/.test(name) || LEGACY.has(name))) await rm(join(outDir, name), { recursive: true, force: true });
+  }
+}
+
 export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummary> {
   const log = opts.log ?? (() => {});
   const now = opts.now ?? BigInt(Math.floor(Date.now() / 1000));
@@ -154,9 +172,12 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
   const reliable = rows.filter((r) => r.reliable);
   log(`listed ${rows.length} priced tokens (${reliable.length} reliable), excluded ${excluded}`);
 
-  // start from a clean output so tokens that dropped out leave no stale files
-  for (const sub of ["token", "recipients", "others"]) await rm(join(opts.outDir, sub), { recursive: true, force: true });
-  await mkdir(join(opts.outDir, "token"), { recursive: true });
+  // every file of this snapshot goes in a folder named by its time, and only
+  // summary.json sits at the top, written last: a page can then never pair one
+  // snapshot's figures with another's summary
+  const out = join(opts.outDir, String(nowUnix));
+  await rm(out, { recursive: true, force: true });
+  await mkdir(join(out, "token"), { recursive: true });
 
   // per-token detail for every token with a price; tokens with no price at all
   // only count towards coverage
@@ -216,7 +237,7 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
       locksTotal: lockRows.length,
       year: dayRows(year!.days, decimals),
     };
-    await writeJson(join(opts.outDir, "token", `${mint}.json`), detail);
+    await writeJson(join(out, "token", `${mint}.json`), detail);
     for (const l of locks) {
       const shardKey = l.recipient[0]!;
       const shard = recipients.get(shardKey) ?? recipients.set(shardKey, {}).get(shardKey)!;
@@ -247,15 +268,15 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
     coingeckoCalls: 0,
   };
 
-  await writeJson(join(opts.outDir, "tokens.json"), reliable);
+  await writeJson(join(out, "tokens.json"), reliable);
   const search: SearchEntry[] = [...listed.values()].map((r) => ({
     m: r.mint, s: r.symbol, n: r.name, r: r.reliable, v: r.reliable ? r.next30dUsd : null, p: r.pressure,
   }));
-  await writeJson(join(opts.outDir, "search.json"), search);
-  await mkdir(join(opts.outDir, "recipients"), { recursive: true });
-  for (const [key, shard] of recipients) await writeJson(join(opts.outDir, "recipients", `${key}.json`), shard);
-  await mkdir(join(opts.outDir, "others"), { recursive: true });
-  for (const [key, shard] of others) await writeJson(join(opts.outDir, "others", `${key}.json`), shard);
+  await writeJson(join(out, "search.json"), search);
+  await mkdir(join(out, "recipients"), { recursive: true });
+  for (const [key, shard] of recipients) await writeJson(join(out, "recipients", `${key}.json`), shard);
+  await mkdir(join(out, "others"), { recursive: true });
+  for (const [key, shard] of others) await writeJson(join(out, "others", `${key}.json`), shard);
 
   if (opts.study !== false) {
     const streams = mergeStreams(sf.all, await scanStreamflowClosed(opts.rpcUrl));
@@ -266,11 +287,16 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
       ...jl.all.filter((e) => e.cancelledAt === 0n || e.cancelledAt >= e.cliffTime).map(lockFromVestingEscrow),
     ];
     const study = await runStudy(pastLocks, now, cg, excludedIds, log);
-    await writeJson(join(opts.outDir, "study.json"), study);
+    await writeJson(join(out, "study.json"), study);
+  } else {
+    // a calendar-only run keeps the last study; it carries its own build date
+    const prev = await previousSnapshotDir(opts.outDir);
+    if (prev) await copyFile(join(opts.outDir, prev, "study.json"), join(out, "study.json")).catch(() => undefined);
   }
 
   summary.coingeckoCalls = cg.calls;
   await writeJson(join(opts.outDir, "summary.json"), summary);
+  await removeOldSnapshots(opts.outDir, String(nowUnix));
   log(`done: ${cg.calls} Coingecko calls, ${cg.cacheHits} served from cache`);
   return summary;
 }

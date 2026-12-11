@@ -155,5 +155,7 @@ export type RecipientIndex = Record<string, string[]>;
 
 // others/<first character>.json: locks a wallet receives in tokens that have no
 // token page, with the reason market context is missing.
-export type OtherLockReason = "no_market" | "no_price" | "excluded";
-export type OtherRecipientIndex = Record<string, { m: string; s: string | null; r: OtherLockReason; n: number }[]>;
+// not_in_sample: the token has a page in the full snapshot but not in the committed sample
+export type OtherLockReason = "no_market" | "no_price" | "excluded" | "not_in_sample";
+// n is the wallet's lock count in that token, null when the sample cannot tell
+export type OtherRecipientIndex = Record<string, { m: string; s: string | null; r: OtherLockReason; n: number | null }[]>;

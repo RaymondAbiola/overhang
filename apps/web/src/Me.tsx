@@ -7,7 +7,7 @@ import type {
 } from "@wallet-standard/features";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import type { OtherRecipientIndex, RecipientIndex, TokenDetail } from "@overhang/core";
-import { DataError, fetchData } from "./data";
+import { DataError, SnapshotChanged, fetchData } from "./data";
 import {
   Arrow,
   Attribution,
@@ -35,6 +35,7 @@ function isConnectable(
 
 export default function Me() {
   const summary = useSummary();
+  const snapshot = summary.asOfUnix;
   const [wallets, setWallets] = useState<readonly Wallet[]>([]);
   const [connected, setConnected] = useState<Wallet | null>(null);
   const [accounts, setAccounts] = useState<readonly WalletAccount[]>([]);
@@ -91,7 +92,7 @@ export default function Me() {
     setOthers([]);
     // a shard that does not exist just means no wallet in it has entries
     const orEmpty = <T,>(file: string, empty: T) =>
-      fetchData<T>(file, controller.signal).catch((err: unknown) => {
+      fetchData<T>(file, controller.signal, snapshot).catch((err: unknown) => {
         if (err instanceof DataError && err.status === 404) return empty;
         throw err;
       });
@@ -103,7 +104,7 @@ export default function Me() {
         const mints = index[address] ?? [];
         const results = await Promise.all(
           mints.map((mint) =>
-            fetchData<TokenDetail>(`token/${mint}.json`, controller.signal),
+            fetchData<TokenDetail>(`token/${mint}.json`, controller.signal, snapshot),
           ),
         );
         if (!controller.signal.aborted) {
@@ -113,6 +114,8 @@ export default function Me() {
         }
       })
       .catch((err: unknown) => {
+        // a newer snapshot is loading; this page starts over with it
+        if (err instanceof SnapshotChanged) return;
         if (!controller.signal.aborted) {
           setError(
             err instanceof Error
@@ -123,7 +126,7 @@ export default function Me() {
         }
       });
     return () => controller.abort();
-  }, [address, revision]);
+  }, [address, revision, snapshot]);
   const connect = async (wallet: Wallet) => {
     if (!isConnectable(wallet)) return;
     setConnecting(wallet.name);
@@ -375,8 +378,8 @@ export default function Me() {
                 <div className="recipient-others">
                   <h3>Other locks for this wallet</h3>
                   <p className="section-description">
-                    This wallet also receives locks in these tokens. Overhang
-                    has no market context for them, so they have no token page.
+                    This wallet also receives locks in these tokens. They have
+                    no token page here; the reason is next to each.
                   </p>
                   <ul>
                     {others.map((o) => (
@@ -385,12 +388,15 @@ export default function Me() {
                           {o.s ?? short(o.m)} <Arrow diagonal />
                         </a>{" "}
                         <span className="muted">
-                          {number(o.n)} {o.n === 1 ? "lock" : "locks"} ·{" "}
+                          {o.n != null &&
+                            `${number(o.n)} ${o.n === 1 ? "lock" : "locks"} · `}
                           {o.r === "excluded"
                             ? "excluded category (stablecoin, staked, wrapped or bridged asset)"
                             : o.r === "no_price"
                               ? "no current Coingecko price"
-                              : "not listed on Coingecko"}
+                              : o.r === "not_in_sample"
+                                ? "has a page in the full snapshot, not in this offline sample"
+                                : "not listed on Coingecko"}
                         </span>
                       </li>
                     ))}
