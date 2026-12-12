@@ -6,6 +6,7 @@ import {
   EXCLUDED_CATEGORIES,
   JUPITER_LOCK_PROGRAM_ID,
   type CliffEvent,
+  type WindowReturns,
   type Lock,
   SECONDS_PER_DAY,
   SNAPSHOT_VERSION,
@@ -407,9 +408,16 @@ async function runStudy(
     if (rows.length > 0) {
       // ordinary days are those well away from any material cliff; releases under
       // 1% of supply count as ordinary market life, the same line that defines an event
-      for (const d of placeboDays(mint, bars, material.map((e) => e.day))) {
+      // a day joins the draw only if its window passes the same checks as an event
+      const usable = new Map<number, WindowReturns>();
+      const check = (d: number) => {
         const r = windowReturns(d, bars, solBars);
-        if (typeof r !== "string") plac.push({ mint, day: d, pre: r.pre, post: r.post, full: r.full });
+        if (typeof r !== "string") usable.set(d, r);
+        return typeof r !== "string";
+      };
+      for (const d of placeboDays(mint, bars, material.map((e) => e.day), STUDY.placeboPerToken, check)) {
+        const r = usable.get(d)!;
+        plac.push({ mint, day: d, pre: r.pre, post: r.post, full: r.full });
       }
     }
     return { rows, plac, skips };

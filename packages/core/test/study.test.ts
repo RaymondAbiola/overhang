@@ -178,6 +178,19 @@ describe("placeboDays", () => {
   });
 });
 
+describe("placeboDays with a usability check", () => {
+  it("draws only from usable days, so rejected days cannot crowd them out", () => {
+    const tok = series(0, 600, () => 1);
+    // 21 usable days, the rest fail the trading test
+    const usable = (d: number) => d >= 400 && d <= 420;
+    // drawing first and checking after finds none for this token
+    expect(placeboDays("A", tok, []).filter(usable)).toEqual([]);
+    const days = placeboDays("A", tok, [], STUDY.placeboPerToken, usable);
+    expect(days.length).toBe(1);
+    expect(days.every(usable)).toBe(true);
+  });
+});
+
 describe("withinTokenExcess", () => {
   it("compares each event with the median of its own token's ordinary windows", () => {
     const events = [

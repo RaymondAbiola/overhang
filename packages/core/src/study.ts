@@ -206,12 +206,21 @@ export function medianGap(events: number[], placebo: number[], seed = 1): { gap:
 
 // Up to `count` ordinary days for the same token: full window available, well away
 // from any of its cliffs and from each other, so the placebo sees the token's normal drift.
-export function placeboDays(mint: string, token: Map<number, DayBar>, cliffDays: number[], count: number = STUDY.placeboPerToken): number[] {
+// `usable` must hold the same bar an event has to pass (prices, trading); it is checked
+// before the random spacing, so a rejected day never blocks a usable one nearby.
+export function placeboDays(
+  mint: string,
+  token: Map<number, DayBar>,
+  cliffDays: number[],
+  count: number = STUDY.placeboPerToken,
+  usable: (day: number) => boolean = () => true,
+): number[] {
   const days = [...token.keys()].sort((a, b) => a - b);
   const candidates = days.filter(
     (d) =>
       token.has(d - STUDY.preDays - 1) && token.has(d - 1) && token.has(d + STUDY.postDays - 1) &&
-      cliffDays.every((c) => Math.abs(c - d) >= STUDY.minGapDays),
+      cliffDays.every((c) => Math.abs(c - d) >= STUDY.minGapDays) &&
+      usable(d),
   );
   const rnd = mulberry32(seedFrom(mint));
   const picked: number[] = [];
