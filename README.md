@@ -2,6 +2,8 @@
 
 **Token unlocks for the Solana long tail, read straight from the lock contracts on chain and put in market context with the Coingecko API.**
 
+Overhang tells a holder of a small Solana token with supply locked in Streamflow or Jupiter Lock three things: when the next unlock lands, how big it is next to the token's trading volume and pool liquidity, and, from a study of past unlocks, whether unlocks in the long tail move prices at all. It reads every Streamflow and Jupiter Lock account on chain, so it covers nearly 20,000 tokens, most of which the big unlock calendars never list.
+
 [![CI](https://github.com/RaymondAbiola/overhang/actions/workflows/ci.yml/badge.svg)](https://github.com/RaymondAbiola/overhang/actions/workflows/ci.yml)
 
 - **Live site:** https://raymondabiola.github.io/overhang/ (rebuilt from chain and Coingecko about every 6 hours)
@@ -10,16 +12,24 @@
 
 ![Overhang home page: the unlock calendar and pressure table](docs/screenshots/home.png)
 
-## What it found
+## What Overhang found
 
-Snapshot of 12 December 2026, 08:20 UTC. The live site updates these numbers.
+From the snapshot of 12 December 2026, 08:20 UTC. The live site refreshes these numbers.
+
+### Upcoming supply
 
 - **19,317 Solana tokens have supply locked** in Streamflow or Jupiter Lock contracts. Only 3,841 have a current price on Coingecko, and **281** have a market deep and active enough to price honestly.
 - In the next 30 days, **168 of those tokens release supply worth $26.9M** at today's prices. For **34** of them the release is "heavy": at least five days of their on-chain trading volume, or half the liquidity in their pools.
 - The heaviest: **89% of Stairway to gold's (GOLD) supply unlocks on 31 December 2026**, worth 304 days of its on-chain trading volume and 47.5 times the liquidity in its pools, from wallets that locked their own tokens.
-- **In the long tail, an unlock is not a clear price signal.** Comparing each of 111 past cliffs (93 tokens) with ordinary stretches of the same token, the median unlock did 5.3% worse in the 14 days after the cliff, but the 95% interval runs from 16.4% worse to 9.8% better: we cannot tell it apart from these tokens' everyday volatility. The 30 days before show no clear difference either. For 40 large tokens, Keyrock found 90% of unlocks bring negative price pressure; in the Solana long tail that signal is drowned out by normal swings, so the calendar tells you when supply arrives, not what the price will do.
 
-These are associations measured on past data. With 111 events the study cannot rule out anything from about 16% worse to 10% better, and 32 of the 93 tokens have only one ordinary window to compare against. The headline is always the 14 days after the cliff, fixed in advance rather than picked from whichever window looks clearest. The [study page](https://raymondabiola.github.io/overhang/#/study) shows every interval, every skipped event and why, and lets you download all events. An earlier version of the study compared all events with all ordinary windows; that mixed younger and older tokens and overstated the effect, so each event is now compared only with its own token.
+### The unlock study: do unlocks move prices in the long tail?
+
+Overhang also looks back. It takes past cliff unlocks read from chain, measures each token's price against SOL around the cliff, and compares that with ordinary stretches of the same token, so each token is judged against its own normal swings.
+
+- **In the long tail, an unlock is not a clear price signal.** Across 111 past cliffs on 93 tokens, the median unlock did 5.3% worse than its token's ordinary stretches in the 14 days after the cliff, but the 95% interval runs from 16.4% worse to 9.8% better. The 30 days before show no clear difference either.
+- For 40 large tokens, [Keyrock](https://keyrock.com/from-locked-to-liquidity-what-16000-token-unlocks-teach-us/) found 90% of unlocks bring negative price pressure. In the Solana long tail that signal is drowned out by everyday volatility, so the calendar tells you when supply arrives, not what the price will do.
+
+These are associations measured on past data. With 111 events the study cannot rule out anything from about 16% worse to 10% better, and 32 of the 93 tokens have only one ordinary window to compare against. The headline is always the 14 days after the cliff, fixed in advance rather than picked from whichever window looks clearest. The [study page](https://raymondabiola.github.io/overhang/#/study) shows every interval, every skipped event and why, and lets you download all events. An earlier version compared all events with all ordinary windows; that mixed younger and older tokens and overstated the effect, so each event is now compared only with its own token.
 
 ## The problem
 
@@ -31,7 +41,7 @@ Token unlocks are one of the most predictable sources of selling in crypto, and 
 | The leading unlock tracker covers 500+ tokens, about 80% of crypto market cap: the large caps. | [Tokenomist on Product Hunt](https://www.producthunt.com/products/tokenomist) | Company-reported |
 | 19,317 Solana tokens have live locks in just two programs. | Measured by this repository: [`packages/indexer/src/scan.ts`](packages/indexer/src/scan.ts), numbers in [`data/sample/summary.json`](data/sample/summary.json) | Reproducible measurement |
 
-So the research covers big tokens, the calendars cover big tokens, and the tens of thousands of small Solana tokens with locks on chain have no calendar at all. A holder of a small token finds out about an unlock when the price moves.
+So the research covers big tokens, the calendars cover big tokens, and almost none of the nearly 20,000 small Solana tokens with locks on chain have a calendar. A holder of a small token finds out about an unlock when the price moves.
 
 ## What Overhang does
 
@@ -81,7 +91,7 @@ All calls go through the official [`@coingecko/coingecko-typescript`](https://ww
 
 | Endpoint | Used for |
 | --- | --- |
-| `onchain/networks/solana/tokens/multi/{addresses}` | Price, 24h volume, liquidity across pools, FDV and supply for about 19,000 locked tokens, 30 per call. With `include_inactive_source` for the study, so tokens whose pools died are not silently dropped. |
+| `onchain/networks/solana/tokens/multi/{addresses}` | Price, 24h on-chain volume, liquidity across Solana pools, FDV and supply for about 19,000 locked tokens, 30 per call. With `include_inactive_source` for the study, so tokens whose pools died are not silently dropped. |
 | `onchain/networks/solana/tokens/{address}/ohlcv/day` | Daily price history around past unlocks. The endpoint returns about six months per call, so the client pages backwards. |
 | `coins/solana/market_chart/range` | SOL's daily price, the benchmark every return is measured against. |
 | `coins/markets?category=...` | Coingecko's own category lists (stablecoins, liquid staking tokens, wrapped and bridged tokens) to exclude locks that are payments rather than new supply. |
@@ -90,7 +100,7 @@ Data is attributed next to every place it appears, following the [attribution gu
 
 ## How Solana is used
 
-- **The chain is the data source.** [`packages/indexer/src/scan.ts`](packages/indexer/src/scan.ts) reads Streamflow (`strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m`) and Jupiter Lock (`LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn`) with `getProgramAccounts`, using memcmp filters and byte slices so a full scan of about 460,000 accounts takes about 30 seconds on the public RPC.
+- **The chain is the data source.** [`packages/indexer/src/scan.ts`](packages/indexer/src/scan.ts) reads Streamflow (`strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m`) and Jupiter Lock (`LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn`) with `getProgramAccounts`, using memcmp filters and byte slices so a full scan of more than 450,000 accounts takes under a minute on the public RPC (35 to 42 seconds in our last runs).
 - **Decoding and release maths are ours,** in [`packages/core/src/streamflow.ts`](packages/core/src/streamflow.ts) and [`packages/core/src/jupiterLock.ts`](packages/core/src/jupiterLock.ts), and are checked against the protocols' own code (next section).
 - **Wallet:** My unlocks connects any Wallet Standard wallet (Phantom, Solflare, Backpack) to read the address. It never asks for a signature or a transaction.
 - Every lock links to its account on Solana Explorer and to its page in the Streamflow or Jupiter Lock app.
