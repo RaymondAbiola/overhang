@@ -280,3 +280,7 @@ export function download(contents: string, filename: string, type: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+// "an 8.9% fall", "an 11.0% rise", "a 1.5% fall": the article follows how the number is said
+export const withArticle = (numberText: string) =>
+  `${/^(8|11(\D|$)|18(\D|$))/.test(numberText) ? "an" : "a"} ${numberText}`;

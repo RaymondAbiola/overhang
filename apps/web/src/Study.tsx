@@ -32,6 +32,7 @@ import {
   number,
   percent,
   timestamp,
+  withArticle,
 } from "./lib";
 
 const skipLabels: Record<string, string> = {
@@ -215,7 +216,7 @@ const pctOf = (logReturn: number) =>
 const moved = (logReturn: number) =>
   logReturn < 0 ? `fell ${pctOf(logReturn)}%` : `rose ${pctOf(logReturn)}%`;
 const aMove = (logReturn: number) =>
-  logReturn < 0 ? `a ${pctOf(logReturn)}% fall` : `a ${pctOf(logReturn)}% rise`;
+  `${withArticle(`${pctOf(logReturn)}%`)} ${logReturn < 0 ? "fall" : "rise"}`;
 const relative = (logGap: number) =>
   `${pctOf(logGap)}% ${logGap < 0 ? "worse" : "better"}`;
 

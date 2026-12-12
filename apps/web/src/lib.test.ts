@@ -3,6 +3,7 @@ import type { TokenRow } from "@overhang/core";
 import { rankingPage } from "./use-phone";
 import {
   bucketDays,
+  withArticle,
   calendarFile,
   csv,
   date,
@@ -163,4 +164,14 @@ describe("dates from lock contracts", () => {
     expect(date(Number.NaN)).toBe(OUT_OF_RANGE_DATE);
     expect(date(20_800)).not.toBe(OUT_OF_RANGE_DATE);
   });
+});
+
+it("picks the article by how a number is said", () => {
+  expect(withArticle("8.9%")).toBe("an 8.9%");
+  expect(withArticle("80.0%")).toBe("an 80.0%");
+  expect(withArticle("11.0%")).toBe("an 11.0%");
+  expect(withArticle("18%")).toBe("an 18%");
+  expect(withArticle("1.5%")).toBe("a 1.5%");
+  expect(withArticle("110.2%")).toBe("a 110.2%");
+  expect(withArticle("13.0%")).toBe("a 13.0%");
 });
