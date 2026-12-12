@@ -8,11 +8,11 @@ Overhang reads every Streamflow and Jupiter Lock account on Solana and shows whe
 
 - **Live site:** https://raymondabiola.github.io/overhang/ (rebuilt from chain and Coingecko about every 6 hours)
 - **Track:** Long Tail hackathon (Coingecko API x Superteam), Analytics, Data & Media
-- All code here was written from 10 December 2026, inside the hackathon window.
+- **New project:** all code here was written from 10 December 2026, inside the hackathon window.
 
 ### Try it in 60 seconds
 
-1. Open the [home page](https://raymondabiola.github.io/overhang/): the heaviest cliff of the next 30 days is Stairway to gold (GOLD), 89% of its supply on 31 December.
+1. Open the [home page](https://raymondabiola.github.io/overhang/): it opens on the heaviest cliff of the next 30 days. On 12 December that was Stairway to gold (GOLD), 89% of its supply on 31 December.
 2. Open [GOLD's token page](https://raymondabiola.github.io/overhang/#/token/LRxbtkvPfpctgR6MS52MAwtobrCCY9KiJgKMmpPpump): that release next to its on-chain volume and pool liquidity, the year's release chart, and each lock with a link to its account on chain.
 3. Open the [study](https://raymondabiola.github.io/overhang/#/study): the result after past cliffs, its interval, and every skipped event with the reason.
 4. Download any finding as an image, or paste a wallet into [My unlocks](https://raymondabiola.github.io/overhang/#/me). To run it locally instead, see [Quick start](#quick-start).
@@ -34,7 +34,7 @@ From the snapshot of 12 December 2026, 08:20 UTC. The live site refreshes these 
 Overhang also looks back. It takes past cliff unlocks read from chain, measures each token's price against SOL around the cliff, and compares that with ordinary stretches of the same token, so each token is judged against its own normal swings.
 
 - **This sample does not show a clear price difference after unlocks.** Across 111 past cliffs on 93 tokens, the median within-token difference over the 14 days after the cliff was 5.3% worse, with a 95% interval from 16.4% worse to 9.8% better. The sample is still compatible with a meaningful negative effect. The 30 days before show no clear difference either.
-- For context, [Keyrock](https://keyrock.com/from-locked-to-liquidity-what-16000-token-unlocks-teach-us/) studied 40 large tokens and found 90% of unlocks bring negative price pressure. That is a different study of different tokens, not a direct contradiction. For long-tail Solana tokens, 111 events are not enough to tell an unlock effect apart from everyday swings, so the calendar tells you when supply arrives, not what the price will do.
+- For context, [Keyrock](https://keyrock.com/from-locked-to-liquidity-what-16000-token-unlocks-teach-us/) studied 40 large tokens and found 90% of unlocks bring negative price pressure, with ecosystem development unlocks among the few exceptions. That is a different study of different tokens, not a direct contradiction. For long-tail Solana tokens, 111 events are not enough to tell an unlock effect apart from everyday swings, so the calendar tells you when supply arrives, not what the price will do.
 
 These are associations measured on past data, and 32 of the 93 tokens have only one ordinary window to compare against. The primary result is the 14-day window after the cliff, whatever the other windows show. The [study page](https://raymondabiola.github.io/overhang/#/study) shows every interval, every skipped event and why, and lets you download all events. An earlier version compared all events with all ordinary windows; that mixed younger and older tokens and overstated the effect, so each event is now compared only with its own token.
 
@@ -46,8 +46,8 @@ Token unlocks are one of the most predictable sources of selling in crypto, and 
 
 | Evidence | Source | Type |
 | --- | --- | --- |
-| 90% of unlocks create negative price pressure; team unlocks trigger the worst drops, around -25%; price effects often start 30 days before the unlock. Based on 16,000+ unlock events, but only across **40 tokens**. | [Keyrock, "From Locked to Liquidity: What 16,000+ Token Unlocks Teach Us"](https://keyrock.com/from-locked-to-liquidity-what-16000-token-unlocks-teach-us/) | Independent research |
-| Tokenomist, a major unlock tracker, says it covers 500+ tokens, about 80% of crypto market cap: the large caps. | [Tokenomist on Product Hunt](https://www.producthunt.com/products/tokenomist) | Company-reported |
+| 90% of unlocks create negative price pressure (ecosystem development unlocks are among the few exceptions); team unlocks trigger the worst drops, around -25%; price effects often start 30 days before the unlock. Based on 16,000+ unlock events, but only across **40 tokens**. | [Keyrock, "From Locked to Liquidity: What 16,000+ Token Unlocks Teach Us"](https://keyrock.com/from-locked-to-liquidity-what-16000-token-unlocks-teach-us/) | Independent research |
+| Tokenomist, an unlock and tokenomics tracker, says it covers 500+ tokens, about 80% of crypto market cap: the large caps. | [Tokenomist on Product Hunt](https://www.producthunt.com/products/tokenomist) | Company-reported |
 | 19,317 Solana tokens have live locks in just two programs. | Measured by this repository: [`packages/indexer/src/scan.ts`](packages/indexer/src/scan.ts), numbers in [`data/sample/summary.json`](data/sample/summary.json) | Reproducible measurement |
 
 So the research covers big tokens, the calendars cover big tokens, and almost none of the nearly 20,000 small Solana tokens with locks on chain have a calendar. A holder of a small token finds out about an unlock when the price moves.
@@ -78,17 +78,19 @@ So the research covers big tokens, the calendars cover big tokens, and almost no
 
 > "Turn market data into something people read, watch and share: dashboards, research tools, embeddable charts, newsletters, automated reports and data stories about Solana. The bar is insight. Show what the numbers mean, not just the numbers."
 
-| What judges look for | Where to see it |
+| Judging criterion | Where to see it |
 | --- | --- |
-| Insight | An unlock is shown as days of on-chain volume and share of liquidity, not only tokens or dollars, and the study asks whether unlocks matter in the long tail at all. |
-| Originality | Streamflow's own dashboard shows one token's Streamflow locks at a time, and the big calendars cover the big tokens; we found nothing that reads every lock across both programs and ranks them by market impact. The study result is our own measurement. |
-| Accuracy | Decoders are cross-checked against the protocols' own code on real mainnet accounts ([see the checks](#why-the-numbers-can-be-trusted)), unreliable prices are flagged instead of headlined, and every study number has its interval and sample size. |
-| Shareability | Links that restore any view, downloadable images of each finding with its date, uncertainty and attribution, a calendar file per token, and the full event data for download. |
-| Usefulness | The home calendar and [My unlocks](https://raymondabiola.github.io/overhang/#/me): a holder sees what is coming for a token or wallet next week. |
-| Coingecko data at work | Every dollar figure, ratio and flag, the study's price history and the SOL benchmark. See [How the Coingecko API is used](#how-the-coingecko-api-is-used). |
-| Execution | Live site refreshed about every 6 hours; runs from a fresh clone with no key in about 30 seconds (measured with an empty package cache); 253 tests in CI. See [Quick start](#quick-start). |
-| Solana integration | The data source is the chain itself; wallet connect for My unlocks. See [How Solana is used](#how-solana-is-used). |
-| Design and demo | Editorial layout built for non-specialists, readable on a 360px phone; every state designed (loading, empty, error, stale, flagged); Lighthouse accessibility 100 on all five pages (measured 12 Dec 2026). See the [screenshots](#pages). |
+| **Usefulness:** a real problem for a specific user; would someone use it next week? | A holder of a small Solana token, or of a wallet with locks, sees what unlocks next week and how heavy it is for that market: the home calendar, each token page and [My unlocks](https://raymondabiola.github.io/overhang/#/me). |
+| **Coingecko data at work:** the data drives the product, and it's used well | Every dollar figure, ratio and flag, the study's price history and the SOL benchmark. An unlock becomes days of on-chain volume and share of liquidity, not only tokens or dollars. See [How the Coingecko API is used](#how-the-coingecko-api-is-used). |
+| **Execution:** it works end to end, and a judge can run it from the README | Live site refreshed about every 6 hours; runs from a fresh clone with no key in about 30 seconds (measured with an empty package cache); 253 tests in CI. See [Quick start](#quick-start). |
+| **Solana integration:** meaningful use of Solana | The data source is the chain itself: every Streamflow and Jupiter Lock account, decoded by our own code; wallet connect for My unlocks. See [How Solana is used](#how-solana-is-used). |
+| **Design and demo:** clear UX and a clear 3-minute story | Editorial layout built for non-specialists, readable on a 360px phone; every state designed (loading, empty, error, stale, flagged); Lighthouse accessibility 100 on all five pages (measured 12 Dec 2026). See the [screenshots](#pages). |
+
+**The track's lens: is the insight original and accurate, and would people share it?**
+
+- **Original:** each lock program's own app shows its own locks, and the big calendars cover the big tokens; we found nothing that reads every lock across both programs and ranks them by market impact. The study result is our own measurement.
+- **Accurate:** decoders are cross-checked against the protocols' own code on real mainnet accounts ([see the checks](#why-the-numbers-can-be-trusted)), unreliable prices are flagged instead of headlined, and every study number has its interval and sample size.
+- **Shareable:** links that restore any view, downloadable images of each finding with its date, uncertainty and attribution, a calendar file per token, and the full event data for download.
 
 ## How the Coingecko API is used
 
@@ -178,6 +180,8 @@ cp .env.example .env     # then fill in COINGECKO_API_KEY
 pnpm --filter @overhang/indexer build-snapshot              # about an hour cold (see below)
 pnpm --filter @overhang/indexer build-snapshot --no-study   # calendar only, about 3 minutes from a fresh clone
 ```
+
+With a free Demo key, set `COINGECKO_API_TIER=demo`. The client then paces itself to 25 calls a minute instead of 400, so even the calendar-only build takes much longer, and pool history is limited to the last 180 days. The committed sample needs no key at all.
 
 Price history requests end at the last full UTC day, so a repeat run on the same UTC day reuses the cache and takes about 5 minutes; the first run after midnight UTC fetches most history again.
 
