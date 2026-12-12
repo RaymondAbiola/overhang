@@ -547,8 +547,8 @@ export default function Study() {
             windows widens it, and events that share a token count as related.
           </p>
           <p>
-            The lead is always the window after the cliff, fixed before
-            looking at any result; the window before is reported beside it.
+            The lead is always the window after the cliff, whatever the other
+            windows show; the window before is reported beside it.
             The lead is called clear only when its 95% interval for the
             difference excludes zero. Only if the after window has no usable
             result do we fall back to before, then the whole window.

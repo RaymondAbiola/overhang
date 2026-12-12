@@ -32,7 +32,7 @@ export function isClear(gap: Gap): boolean {
   return usableGap(gap) && (gap.ci[0] > 0 || gap.ci[1] < 0);
 }
 
-// The lead is fixed before looking at results: the window after the cliff, falling
+// The lead does not depend on the results: the window after the cliff, falling
 // back to before, then the whole window, only when it has no usable result.
 // Picking whichever window looks clear would find "clear" results by chance more
 // often than the 95% interval allows, on a site that rebuilds every six hours.
