@@ -149,7 +149,7 @@ export function studyShare(
     metrics: [
       {
         value: logPercent(events.median),
-        label: "Median token vs SOL",
+        label: "Median unlock vs SOL",
         interval: interval(events.ci),
       },
       {

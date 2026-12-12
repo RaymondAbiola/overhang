@@ -168,7 +168,7 @@ describe("share findings from the page selectors", () => {
     ).toBe("Not available");
   });
 
-  it("uses the interval-selected study window and includes sample sizes and all three intervals", () => {
+  it("leads with the after window and includes sample sizes and all three intervals", () => {
     const input = study();
     const card = studyShare(input, snapshot)!;
     expect(card.title).toBe("In the 14 days after a cliff");
@@ -185,11 +185,12 @@ describe("share findings from the page selectors", () => {
     expect(card.context).toBe(
       "n = 12 unlock windows · n = 60 ordinary windows · 2 tokens",
     );
+    // a clear before window does not take over the lead
     input.summary.gap.pre = { gap: 0.3, ci: [0.2, 0.4] };
     expect(studyShare(input, snapshot)?.title).toBe(
-      "In the 30 days before a cliff",
+      "In the 14 days after a cliff",
     );
-    expect(studyShare(input, snapshot)?.finding).toContain("better");
+    expect(studyShare(input, snapshot)?.finding).toContain("worse");
   });
 
   it("says no clear difference when every usable difference interval includes zero", () => {

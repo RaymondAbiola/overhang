@@ -242,9 +242,10 @@ function Answer({
     <div className="study-answer">
       <p className="study-answer-lead">
         {!lead.clear && (
-          <strong>No clear difference in the available windows. </strong>
+          <strong>No clear difference. </strong>
         )}
-        {opening}, the median token <strong>{moved(events.median)}</strong>{" "}
+        {opening}, the median move across unlocks was{" "}
+        <strong>{aMove(events.median)}</strong>{" "}
         against SOL (95% interval {logPercent(events.ci[0])} to{" "}
         {logPercent(events.ci[1])}). Over ordinary stretches of the same length,
         the same tokens {moved(placebo.median)}.{" "}
@@ -257,8 +258,9 @@ function Answer({
         usableSummary(study.summary.placebo.pre) &&
         usableGap(study.summary.gap.pre) && (
           <p className="study-sample">
-            In the {windowLabel("pre", study.params)} a cliff, the median token{" "}
-            {moved(study.summary.events.pre.median)} against SOL, compared with{" "}
+            In the {windowLabel("pre", study.params)} a cliff, the median move
+            across unlocks was {aMove(study.summary.events.pre.median)} against
+            SOL, compared with{" "}
             {aMove(study.summary.placebo.pre.median)} on ordinary days:{" "}
             {isClear(study.summary.gap.pre)
               ? `${relative(study.summary.gap.pre.gap)} event by event within the same token, clear of zero.`
@@ -505,8 +507,9 @@ export default function Study() {
             <div>
               <dt>Spacing</dt>
               <dd>
-                The first cliff of a token releasing{" "}
-                {percent(params.minEventSupplyShare ?? 0.01)} of supply or more;
+                The first cliff of a token of at least{" "}
+                {percent(params.minCliffShare)} of its lock and{" "}
+                {percent(params.minEventSupplyShare ?? 0.01)} of supply;
                 a later one within {number(params.minGapDays)} days is left out,
                 even when the first cannot be measured, because its window would
                 contain the first
@@ -517,7 +520,8 @@ export default function Study() {
               <dd>
                 Up to {number(params.placeboPerToken)} comparison windows per
                 token, each at least {number(params.minGapDays)} days from any
-                known cliff releasing{" "}
+                known cliff of at least {percent(params.minCliffShare)} of its
+                lock that releases{" "}
                 {percent(params.minEventSupplyShare ?? 0.01)} of supply or more,
                 including cliffs too recent to measure
               </dd>
@@ -542,13 +546,11 @@ export default function Study() {
             windows widens it, and events that share a token count as related.
           </p>
           <p>
-            The lead uses a window whose 95% interval for the difference
-            excludes zero. If several qualify, we choose the interval whose
-            nearest bound is furthest from zero in log returns. Ties prefer
-            after, then before, then the whole window. If none qualify, we
-            report no clear difference and describe the first available window
-            in that order. This selection does not adjust the intervals for
-            looking at several windows.
+            The lead is always the window after the cliff, fixed before
+            looking at any result; the window before is reported beside it.
+            The lead is called clear only when its 95% interval for the
+            difference excludes zero. Only if the after window has no usable
+            result do we fall back to before, then the whole window.
           </p>
           <p>
             Most Solana pool history available through the Coingecko API starts

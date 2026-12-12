@@ -65,15 +65,15 @@ describe("the study lead", () => {
     expect(study).toEqual(original);
   });
 
-  it("can lead with before or whole-window results, in either direction", () => {
+  it("always leads with the after window, even when another window looks clear", () => {
     for (const key of ["pre", "full"] as WindowKey[]) {
       const study = fixture();
       study.summary.gap[key] = { gap: 0.2, ci: [0.1, 0.3] };
-      expect(leadingWindow(study)).toEqual({ key, clear: true });
+      expect(leadingWindow(study)).toEqual({ key: "post", clear: false });
     }
   });
 
-  it("breaks equal clearances by after, then before, then whole window", () => {
+  it("falls back to before, then whole window, only when after is unusable", () => {
     const study = fixture();
     for (const key of WINDOW_KEYS)
       study.summary.gap[key] = { gap: -0.2, ci: [-0.3, -0.1] };

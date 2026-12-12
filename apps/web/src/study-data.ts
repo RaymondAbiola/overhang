@@ -32,24 +32,22 @@ export function isClear(gap: Gap): boolean {
   return usableGap(gap) && (gap.ci[0] > 0 || gap.ci[1] < 0);
 }
 
+// The lead is fixed before looking at results: the window after the cliff, falling
+// back to before, then the whole window, only when it has no usable result.
+// Picking whichever window looks clear would find "clear" results by chance more
+// often than the 95% interval allows, on a site that rebuilds every six hours.
 export function leadingWindow(study: StudyResult): {
   key: WindowKey;
   clear: boolean;
 } | null {
   if (!study.events.length) return null;
-  const available = leadOrder.filter(
-    (key) =>
-      usableSummary(study.summary.events[key]) &&
-      usableSummary(study.summary.placebo[key]) &&
-      usableGap(study.summary.gap[key]),
+  const key = leadOrder.find(
+    (k) =>
+      usableSummary(study.summary.events[k]) &&
+      usableSummary(study.summary.placebo[k]) &&
+      usableGap(study.summary.gap[k]),
   );
-  const clearance = (key: WindowKey) =>
-    Math.min(...study.summary.gap[key].ci.map(Math.abs));
-  const clear = available
-    .filter((key) => isClear(study.summary.gap[key]))
-    .sort((a, b) => clearance(b) - clearance(a));
-  const key = clear[0] ?? available[0];
-  return key ? { key, clear: clear.length > 0 } : null;
+  return key ? { key, clear: isClear(study.summary.gap[key]) } : null;
 }
 
 export const windowLabel = (key: WindowKey, params: StudyResult["params"]) =>
