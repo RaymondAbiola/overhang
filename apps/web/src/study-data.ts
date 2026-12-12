@@ -12,6 +12,10 @@ export const finite = (value: number | null | undefined): value is number =>
 export const validInterval = (ci: [number, number]) =>
   ci.every(finite) && ci[0] <= ci[1] && ci.every((v) => finite(Math.expm1(v)));
 
+// observations exist, whether or not there are enough tokens for an interval
+export const hasObservations = (summary: Summary) =>
+  summary.n > 0 && finite(summary.median) && finite(Math.expm1(summary.median));
+
 export function usableSummary(summary: Summary): boolean {
   return (
     summary.n > 0 &&

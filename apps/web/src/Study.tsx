@@ -6,6 +6,7 @@ import { useData } from "./data";
 import {
   WINDOW_KEYS,
   comparisonScale,
+  hasObservations,
   isClear,
   leadingWindow,
   usableGap,
@@ -301,11 +302,14 @@ export default function Study() {
     return <ErrorState error={resource.error} retry={resource.retry} />;
   if (!resource.data) return null;
   const study = resource.data;
+  const params = study.params;
   const hasEvents =
     study.events.length > 0 &&
-    WINDOW_KEYS.some((key) => usableSummary(study.summary.events[key]));
+    WINDOW_KEYS.some((key) => hasObservations(study.summary.events[key]));
+  const minTokens = params.minIntervalTokens ?? 10;
+  // events with comparisons, but too few tokens for an honest interval
+  const tooFewTokens = hasEvents && study.summary.tokens > 0 && study.summary.tokens < minTokens;
   const lead = leadingWindow(study);
-  const params = study.params;
   const skipped = Object.values(study.skipped).reduce((a, b) => a + b, 0);
   const exportEvents = (format: "csv" | "json") => {
     const events = study.events.map((event) => ({
@@ -373,13 +377,17 @@ export default function Study() {
           <p className="eyebrow">The answer, so far</p>
           <Empty
             title={
-              hasEvents
-                ? "The comparison isn’t ready yet."
-                : "No usable events in this snapshot."
+              tooFewTokens
+                ? "Too few tokens for a comparison yet."
+                : hasEvents
+                  ? "The comparison isn’t ready yet."
+                  : "No usable events in this snapshot."
             }
           >
             <p>
-              {hasEvents ? (
+              {tooFewTokens ? (
+                `${number(study.events.length)} ${study.events.length === 1 ? "unlock" : "unlocks"} across ${number(study.summary.tokens)} ${study.summary.tokens === 1 ? "token" : "tokens"} can be compared with ordinary days. A 95% interval needs at least ${number(minTokens)} tokens, so we do not report a difference yet. The events are in the download below.`
+              ) : hasEvents ? (
                 "This snapshot includes eligible unlocks, but no usable ordinary-day comparison. We cannot report a comparison yet."
               ) : (
                 <>

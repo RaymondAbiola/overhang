@@ -1,6 +1,7 @@
 import type { StudyResult } from "@overhang/core";
 import { describe, expect, it } from "vitest";
 import {
+  hasObservations,
   WINDOW_KEYS,
   comparisonScale,
   isClear,
@@ -159,5 +160,14 @@ describe("the comparison chart's shared scale", () => {
     expect(comparisonScale(study).position(0)).toBe(50);
     expect(usableSummary(summary(1_000))).toBe(false);
     expect(usableSummary(summary(-0.1, [0.2, -0.2]))).toBe(false);
+  });
+});
+
+describe("hasObservations", () => {
+  it("counts events that have no interval because too few tokens qualify", () => {
+    const one = { n: 1, median: -0.1, mean: -0.1, shareNegative: 1, ci: [Number.NaN, Number.NaN] as [number, number] };
+    expect(hasObservations(one)).toBe(true);
+    expect(usableSummary(one)).toBe(false);
+    expect(hasObservations({ ...one, n: 0, median: Number.NaN })).toBe(false);
   });
 });
