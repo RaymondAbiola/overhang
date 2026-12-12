@@ -27,7 +27,7 @@ Overhang has no server, no accounts, no custody and no transactions. The indexer
 
 ## Known limitations
 
-- **Trusted inputs.** The indexer trusts its Solana RPC and the Coingecko API. A malicious RPC could invent locks. Every lock links to its account on Solana Explorer and in the Streamflow or Jupiter Lock app so anyone can check it.
+- **Trusted inputs.** The indexer trusts its Solana RPC and the Coingecko API. A malicious RPC could invent locks. Every listed lock links to its account on Solana Explorer and in the Streamflow or Jupiter Lock app so anyone can check it.
 - **Memory.** A full scan holds about 400,000 decoded Jupiter Lock accounts in memory (peak about 2.4 GB). Much larger program state would need streaming decoding.
 - **Third-party images.** Token images come from URLs in Coingecko's data, so a visitor's browser contacts those hosts.
 - **Wallets.** The connect flow was tested against a Wallet Standard test double, not yet with the Phantom, Solflare and Backpack extensions themselves.
