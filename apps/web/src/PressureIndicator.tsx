@@ -7,11 +7,11 @@ export function PressureKey() {
   return (
     <div className="pressure-key" role="note" aria-label="Pressure thresholds">
       <span>
-        <PressureBadge pressure="heavy" /> 5+ days of volume or 50%+ of
+        <PressureBadge pressure="heavy" /> 5+ days of on-chain volume or 50%+ of
         liquidity.
       </span>
       <span>
-        <PressureBadge pressure="notable" /> 1+ day of volume or 10%+ of
+        <PressureBadge pressure="notable" /> 1+ day of on-chain volume or 10%+ of
         liquidity.
       </span>
     </div>

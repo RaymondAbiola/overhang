@@ -68,8 +68,8 @@ export default function Method() {
             ))}
             <h3>The market around the schedule</h3>
             <p>
-              Coingecko API supplies token prices, 24-hour trading volume,
-              liquidity across pools, fully diluted values and historical prices
+              Coingecko API supplies token prices, 24-hour on-chain trading
+              volume, liquidity across Solana pools, fully diluted values and historical prices
               for the study. Dollar amounts use the price at the snapshot, with
               no assumption that all released tokens could be sold at that
               price.
@@ -80,10 +80,16 @@ export default function Method() {
             <p className="eyebrow">02 / The context</p>
             <h2>Size is relative to the market.</h2>
             <p>
-              <strong>Days of volume</strong> is the next 30 days of unlock
-              value divided by one day of trading volume. Five days of volume
-              means it would take five full days of today’s trading to absorb
-              that amount.
+              <strong>Days of on-chain volume</strong> is the next 30 days of
+              unlock value divided by one day of trading volume in the token’s
+              Solana pools. Five days means it would take five full days of
+              today’s on-chain trading to absorb that amount.
+            </p>
+            <p>
+              Volume and liquidity come from on-chain pools only. Most long-tail
+              tokens trade nowhere else, but a token also listed on centralized
+              exchanges trades more than this shows, so its days of volume and
+              share of liquidity overstate the pressure.
             </p>
             <p>
               <strong>Share of liquidity</strong> is the next 30 days of unlock
@@ -100,7 +106,8 @@ export default function Method() {
                   <PressureBadge pressure="heavy" />
                 </dt>
                 <dd>
-                  At least 5 days of volume, or at least 50% of liquidity.
+                  At least 5 days of on-chain volume, or at least 50% of
+                  liquidity.
                 </dd>
               </div>
               <div>
@@ -108,7 +115,8 @@ export default function Method() {
                   <PressureBadge pressure="notable" />
                 </dt>
                 <dd>
-                  At least 1 day of volume, or at least 10% of liquidity, below
+                  At least 1 day of on-chain volume, or at least 10% of
+                  liquidity, below
                   heavy thresholds.
                 </dd>
               </div>
@@ -139,7 +147,7 @@ export default function Method() {
             </dl>
             <p>
               The thin-market thresholds are {money(10000)} in pool liquidity or{" "}
-              {money(1000)} in daily volume. A stale price has no trade in seven
+              {money(1000)} in daily on-chain volume. A stale price has no trade in seven
               days. A paper price has pool liquidity below one thousandth of
               fully diluted value.
             </p>

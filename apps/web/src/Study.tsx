@@ -409,7 +409,7 @@ export default function Study() {
       <section className="section-spaced">
         <SectionHeading
           eyebrow="Does size matter?"
-          title="Grouped by days of volume"
+          title="Grouped by days of on-chain volume"
         />
         <div
           className="table-container"
@@ -500,7 +500,7 @@ export default function Study() {
               <dt>Trading requirement</dt>
               <dd>
                 At least {number(params.minTradedPreDays)} traded days before
-                the event, with median daily volume of at least{" "}
+                the event, with median daily on-chain volume of at least{" "}
                 {money(params.minMedianPreVolumeUsd)}
               </dd>
             </div>

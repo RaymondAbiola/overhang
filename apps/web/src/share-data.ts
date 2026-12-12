@@ -66,7 +66,7 @@ export function cliffShare(
     title: `${token.name} (${token.symbol})`,
     dates: `Cliff: ${date(cliff.day)} UTC · Window: ${date(start)} to ${date(start + 29)} UTC`,
     metrics: [
-      { value: ratio(cliff.daysOfVolume), label: "days of trading volume" },
+      { value: ratio(cliff.daysOfVolume), label: "days of on-chain volume" },
       ...(context.liquidityMultiple == null
         ? []
         : [
@@ -86,7 +86,7 @@ export function cliffShare(
     ],
     finding: `${money(cliff.usd)} at the snapshot price.`,
     context: caveat(token.liquidityUsd, context.exceedsLiquidity),
-    note: `Cliffs of ${money(MIN_CLIFF_USD)} or more, ranked by cliff value / 24h volume.`,
+    note: `Cliffs of ${money(MIN_CLIFF_USD)} or more, ranked by cliff value / 24h on-chain volume.`,
     identity: `Mint: ${token.mint} · An unlock does not imply a sale.`,
   };
 }
@@ -107,7 +107,7 @@ export function tokenShare(
     title: `${token.name} (${token.symbol})`,
     dates: `${date(next.day)} UTC · Cliff and gradual releases combined`,
     metrics: [
-      { value: ratio(next.daysOfVolume), label: "days of trading volume" },
+      { value: ratio(next.daysOfVolume), label: "days of on-chain volume" },
       {
         value:
           next.liquidityMultiple == null

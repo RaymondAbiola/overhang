@@ -34,7 +34,7 @@ export function relativePressure(
 export function heavyReason(volume: number | null, liquidity: number | null) {
   const reasons: string[] = [];
   if (metricPressure(volume, "volume") === "heavy")
-    reasons.push(`${ratio(volume)} days of volume`);
+    reasons.push(`${ratio(volume)} days of on-chain volume`);
   if (metricPressure(liquidity, "liquidity") === "heavy")
     reasons.push(
       `${liquidityShare(liquidity)}${liquidity! > 1 ? "" : " of"} pool liquidity`,

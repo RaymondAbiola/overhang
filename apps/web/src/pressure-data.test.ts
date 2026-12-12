@@ -45,10 +45,10 @@ describe("relative pressure and its explanation", () => {
       `Heavy: releases equal ${liquidityShare(0.892)} of pool liquidity.`,
     );
     expect(heavyReason(5, 0.01)).toBe(
-      `Heavy: releases equal ${ratio(5)} days of volume.`,
+      `Heavy: releases equal ${ratio(5)} days of on-chain volume.`,
     );
     expect(heavyReason(341.2, 47.084)).toBe(
-      `Heavy: releases equal ${ratio(341.2)} days of volume and ${liquidityShare(47.084)} pool liquidity.`,
+      `Heavy: releases equal ${ratio(341.2)} days of on-chain volume and ${liquidityShare(47.084)} pool liquidity.`,
     );
     expect(heavyReason(null, 0.5)).toBe(
       `Heavy: releases equal ${liquidityShare(0.5)} of pool liquidity.`,

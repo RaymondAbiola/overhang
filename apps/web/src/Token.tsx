@@ -103,7 +103,7 @@ function ReleaseTakeaway({ detail }: { detail: TokenDetail }) {
           </div>
           <dl className="token-release-scale">
             <div>
-              <dt>days of trading volume</dt>
+              <dt>days of on-chain volume</dt>
               <dd>{ratio(next.daysOfVolume)}</dd>
             </div>
             <div>
@@ -521,7 +521,7 @@ export default function Token({ mint }: { mint: string }) {
           </p>
         </article>
         <article>
-          <p className="eyebrow">Days of volume</p>
+          <p className="eyebrow">Days of on-chain volume</p>
           <strong>
             <Value token={token}>
               {token.reliable && token.flags.length === 0 ? (
@@ -535,7 +535,8 @@ export default function Token({ mint }: { mint: string }) {
             </Value>
           </strong>
           <p>
-            The next 30 days of unlocks divided by one day of trading volume.
+            The next 30 days of unlocks divided by one day of on-chain trading
+            volume.
           </p>
         </article>
         <article>

@@ -142,7 +142,7 @@ function OpeningRelease({
     >
       <div className="opening-release-heading">
         <p className="eyebrow">The heaviest cliff, next 30 days</p>
-        <span>At least {money(MIN_CLIFF_USD)} · ranked by days of volume</span>
+        <span>At least {money(MIN_CLIFF_USD)} · ranked by days of on-chain volume</span>
       </div>
       {loading ? (
         <div className="opening-release-state" role="status">
@@ -171,7 +171,7 @@ function OpeningRelease({
           </div>
           <dl className="opening-release-values">
             <div className="opening-release-lead">
-              <dt>days of trading volume</dt>
+              <dt>days of on-chain volume</dt>
               <dd title={`${ratio(cliff.daysOfVolume)} days`}>
                 {ratio(cliff.daysOfVolume)}
               </dd>
@@ -463,10 +463,10 @@ export default function Home() {
             </p>
             <dl>
               <div>
-                <dt>Days of volume</dt>
+                <dt>Days of on-chain volume</dt>
                 <dd>
-                  Unlock value divided by one day of trading. Five days means
-                  five full days of today’s volume.
+                  Unlock value divided by one day of trading in the token’s
+                  Solana pools. Centralized exchange volume is not counted.
                 </dd>
               </div>
               <div>
@@ -524,7 +524,7 @@ export default function Home() {
               ? `Earliest ${money(MIN_CLIFF_USD)}+ cliff in the selected ${horizon} days first. Tokens without one follow.`
               : sort === "usd" && !ascending
                 ? `Total dollar releases in the selected ${horizon} days, largest first.`
-                : `Sorted by ${sort === "volume" ? "days of volume" : sort === "liquidity" ? "share of liquidity" : sort === "amount" ? "tokens released" : sort}, ${ascending ? "lowest" : "highest"} first.`}
+                : `Sorted by ${sort === "volume" ? "days of on-chain volume" : sort === "liquidity" ? "share of liquidity" : sort === "amount" ? "tokens released" : sort}, ${ascending ? "lowest" : "highest"} first.`}
         </p>
         {resource.loading ? (
           <Loading />
@@ -549,7 +549,7 @@ export default function Home() {
                   <tr>
                     <th scope="col">Token</th>
                     {heading("Pressure", "pressure")}
-                    {heading("Days of volume", "volume")}
+                    {heading("Days of on-chain volume", "volume")}
                     {heading("Share of liquidity", "liquidity")}
                     {heading("Tokens released", "amount")}
                     {heading("Unlock value", "usd")}
@@ -588,7 +588,7 @@ export default function Home() {
                           </small>
                         )}
                       </td>
-                      <td data-label="Days of volume">
+                      <td data-label="Days of on-chain volume">
                         <PressureIndicator metric="volume" value={row.volume} />
                       </td>
                       <td data-label="Share of liquidity">
