@@ -38,7 +38,7 @@ Token unlocks are one of the most predictable sources of selling in crypto, and 
 | Evidence | Source | Type |
 | --- | --- | --- |
 | 90% of unlocks create negative price pressure; team unlocks trigger the worst drops, around -25%; price effects often start 30 days before the unlock. Based on 16,000+ unlock events, but only across **40 tokens**. | [Keyrock, "From Locked to Liquidity: What 16,000+ Token Unlocks Teach Us"](https://keyrock.com/from-locked-to-liquidity-what-16000-token-unlocks-teach-us/) | Independent research |
-| The leading unlock tracker covers 500+ tokens, about 80% of crypto market cap: the large caps. | [Tokenomist on Product Hunt](https://www.producthunt.com/products/tokenomist) | Company-reported |
+| Tokenomist, a major unlock tracker, says it covers 500+ tokens, about 80% of crypto market cap: the large caps. | [Tokenomist on Product Hunt](https://www.producthunt.com/products/tokenomist) | Company-reported |
 | 19,317 Solana tokens have live locks in just two programs. | Measured by this repository: [`packages/indexer/src/scan.ts`](packages/indexer/src/scan.ts), numbers in [`data/sample/summary.json`](data/sample/summary.json) | Reproducible measurement |
 
 So the research covers big tokens, the calendars cover big tokens, and almost none of the nearly 20,000 small Solana tokens with locks on chain have a calendar. A holder of a small token finds out about an unlock when the price moves.
@@ -72,7 +72,7 @@ So the research covers big tokens, the calendars cover big tokens, and almost no
 
 - **Insight, not just numbers:** an unlock is shown as days of on-chain volume and share of liquidity, not only tokens or dollars, and the study answers whether unlocks matter in the long tail at all.
 - **Original:** Streamflow's own dashboard shows one token's Streamflow locks at a time, and the big calendars cover the big tokens; we found nothing that reads every lock across both programs and ranks them by market impact. The long-tail unlock result above is our own measurement.
-- **Accurate:** decoders are cross-checked against the protocols' own code on real mainnet accounts (below), unreliable prices are flagged instead of headlined, and every study number has its interval and sample size.
+- **Accurate:** decoders are cross-checked against the protocols' own code on real mainnet accounts ([see the checks](#why-the-numbers-can-be-trusted)), unreliable prices are flagged instead of headlined, and every study number has its interval and sample size.
 - **Shareable:** links that restore any view, downloadable images of each finding with its date, uncertainty and attribution, a calendar file per token, and the full event data for download.
 
 ## How it maps to the judging criteria
@@ -80,10 +80,10 @@ So the research covers big tokens, the calendars cover big tokens, and almost no
 | Criterion | Where to look |
 | --- | --- |
 | Usefulness | The home calendar and [My unlocks](https://raymondabiola.github.io/overhang/#/me): a holder sees what is coming for a token or wallet next week. |
-| Coingecko data at work | Every dollar figure, ratio and flag, the study's price history and the SOL benchmark. See "How the Coingecko API is used". |
-| Execution | Live site refreshed about every 6 hours; runs from a fresh clone with no key in under 5 minutes; 253 tests in CI. |
-| Solana integration | The data source is the chain itself; wallet connect for My unlocks. See "How Solana is used". |
-| Design and demo | Editorial layout built for non-specialists, readable on a 360px phone; every state designed (loading, empty, error, stale, flagged); Lighthouse accessibility 100 on the home and token pages. |
+| Coingecko data at work | Every dollar figure, ratio and flag, the study's price history and the SOL benchmark. See [How the Coingecko API is used](#how-the-coingecko-api-is-used). |
+| Execution | Live site refreshed about every 6 hours; runs from a fresh clone with no key in about 30 seconds (measured with an empty package cache); 253 tests in CI. See [Quick start](#quick-start) and [Why the numbers can be trusted](#why-the-numbers-can-be-trusted). |
+| Solana integration | The data source is the chain itself; wallet connect for My unlocks. See [How Solana is used](#how-solana-is-used). |
+| Design and demo | Editorial layout built for non-specialists, readable on a 360px phone; every state designed (loading, empty, error, stale, flagged); Lighthouse accessibility 100 on all five pages (measured 12 Dec 2026). See the [screenshots](#pages). |
 
 ## How the Coingecko API is used
 
@@ -101,7 +101,7 @@ Data is attributed next to every place it appears, following the [attribution gu
 ## How Solana is used
 
 - **The chain is the data source.** [`packages/indexer/src/scan.ts`](packages/indexer/src/scan.ts) reads Streamflow (`strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m`) and Jupiter Lock (`LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn`) with `getProgramAccounts`, using memcmp filters and byte slices so a full scan of more than 450,000 accounts takes under a minute on the public RPC (35 to 42 seconds in our last runs).
-- **Decoding and release maths are ours,** in [`packages/core/src/streamflow.ts`](packages/core/src/streamflow.ts) and [`packages/core/src/jupiterLock.ts`](packages/core/src/jupiterLock.ts), and are checked against the protocols' own code (next section).
+- **Decoding and release maths are ours,** in [`packages/core/src/streamflow.ts`](packages/core/src/streamflow.ts) and [`packages/core/src/jupiterLock.ts`](packages/core/src/jupiterLock.ts), and are checked against the protocols' own code ([see the checks](#why-the-numbers-can-be-trusted)).
 - **Wallet:** My unlocks connects any Wallet Standard wallet (Phantom, Solflare, Backpack) to read the address. It never asks for a signature or a transaction.
 - Every lock links to its account on Solana Explorer and to its page in the Streamflow or Jupiter Lock app.
 
@@ -120,7 +120,7 @@ Thresholds are deliberately simple so they can be stated in one sentence each, a
 
 ## Internal security review
 
-No server, no accounts, no custody, no transactions. The review checked secrets, the supply chain, untrusted text in the browser and in downloads, and the wallet connection. It fixed four issues (the API key was visible to every workflow step, actions were pinned by tag, calendar files did not escape a bare carriage return, the dev server listened on all interfaces) and lists the remaining limits. Details: [`docs/internal-security-review.md`](docs/internal-security-review.md).
+No server, no accounts, no custody, no transactions. The review checked secrets, the supply chain, untrusted text in the browser and in downloads, and the wallet connection. No secret has ever been exposed: the API key lives only in a GitHub secret and a gitignored `.env`, and a search for its exact value across the full git history, the sample data and the Actions logs finds nothing. The review made four hardening fixes (only the one workflow step that calls the API now receives the key, actions are pinned to commits instead of tags, calendar files escape a bare carriage return, the dev server listens only on localhost) and lists the remaining limits. Details: [`docs/internal-security-review.md`](docs/internal-security-review.md).
 
 ## Architecture
 
@@ -190,6 +190,13 @@ CI runs the same on every push.
 - **On-chain volume only:** volume and liquidity come from Solana pools. Most long-tail tokens trade nowhere else, but for a token also listed on centralized exchanges (PUMP, JUP), days of volume and share of liquidity overstate the pressure.
 - **Odd locks:** some locks carry cliff dates decades away; they are effectively permanent and are shown as dated on chain.
 - **Not financial advice.** An unlock makes tokens available; it does not mean anyone will sell.
+
+## What's next
+
+- **Exchange volume for listed tokens:** add Coingecko's coin-level volume for tokens that also trade on centralized exchanges, so their pressure is no longer overstated (see [Limits](#limits)).
+- **More vesting programs:** cover other Solana lock and vesting programs beyond Streamflow and Jupiter Lock.
+- **Alerts:** a calendar feed or notification for a wallet's or token's next unlock, built on the per-token calendar files that already exist.
+- **A larger study:** rerun the study as Coingecko's on-chain history lengthens; more events will narrow the interval and show whether a smaller effect exists.
 
 ## License
 

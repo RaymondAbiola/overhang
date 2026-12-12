@@ -10,7 +10,8 @@ Overhang has no server, no accounts, no custody and no transactions. The indexer
 | --- | --- | --- |
 | API key | `.env` is gitignored; every commit is scanned for key patterns before it is made | No key in the repository or its history |
 | API key | Built site searched for the key, its header name and key-shaped strings | None found |
-| API key | GitHub Actions: which steps can read the key | **Fixed:** it was set for the whole job, so third-party actions could read it; now only the snapshot step gets it |
+| API key | GitHub Actions: which steps can read the key | **Hardened, no exposure found:** the key was always a GitHub secret, but it was set for the whole job, so other steps in that job could have read it. Now only the snapshot step gets it |
+| API key | Exact-value search for the key in the full git history, tracked files, sample data and Actions logs (12 Dec 2026; only match counts printed) | 0 matches everywhere |
 | Supply chain | Actions referenced by moving tags | **Fixed:** every action is pinned to a commit SHA, with the tag in a comment |
 | Supply chain | `pnpm audit --prod` | No known vulnerabilities on 10 Dec 2026 |
 | Supply chain | Install scripts | Only esbuild may run one; three optional native add-ons pulled in by test tools are explicitly not built |
