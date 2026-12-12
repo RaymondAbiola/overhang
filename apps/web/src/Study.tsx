@@ -41,7 +41,7 @@ const skipLabels: Record<string, string> = {
   thin_trading: "Too few days of meaningful trading",
   too_small: "Unlock below the minimum dollar value",
   under_1pct_of_supply: "Unlock below the minimum share of supply",
-  overlaps_earlier_event: "Too close to an earlier event",
+  overlaps_earlier_event: "Too close to an earlier cliff",
   no_ordinary_window: "No ordinary window for the same token",
   cliff_before_solana_mainnet:
     "Cliff dated before Solana mainnet (a data error)",
@@ -505,9 +505,11 @@ export default function Study() {
             <div>
               <dt>Spacing</dt>
               <dd>
-                Keep the first eligible event, with at least{" "}
-                {number(params.minGapDays)} days between events for the same
-                token
+                The first cliff of a token releasing{" "}
+                {percent(params.minEventSupplyShare ?? 0.01)} of supply or more;
+                a later one within {number(params.minGapDays)} days is left out,
+                even when the first cannot be measured, because its window would
+                contain the first
               </dd>
             </div>
             <div>

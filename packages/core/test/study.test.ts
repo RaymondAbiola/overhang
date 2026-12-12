@@ -68,6 +68,8 @@ describe("selectStudyEvents", () => {
     expect(r.material.map((e) => e.day)).toEqual([120]);
   });
 
+  // selection sees no prices: the earlier cliff wins even if it later fails a price
+  // check, since its release would sit inside the later event's window
   it("still drops a material event that overlaps an earlier material one", () => {
     const r = selectStudyEvents([ev(100, 20_000_000n), ev(120, 50_000_000n), ev(200, 10_000_000n)], 6, 1_000, 0.01);
     expect(r.kept.map((e) => e.day)).toEqual([100, 200]);

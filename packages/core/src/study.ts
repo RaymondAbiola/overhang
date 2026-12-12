@@ -68,6 +68,8 @@ export function dropOverlapping(events: CliffEvent[], gap: number = STUDY.minGap
 // Picks the events a study should measure for one token: cliffs releasing at
 // least `minSupplyShare` of total supply, then the first of any overlapping run.
 // Materiality comes first so a small cliff cannot knock out a large one weeks later.
+// Spacing comes before any price check on purpose: a material cliff we cannot price
+// still released supply, and a later event's window would contain it.
 export function selectStudyEvents(
   events: CliffEvent[],
   decimals: number,
