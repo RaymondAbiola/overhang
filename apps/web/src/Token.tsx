@@ -631,7 +631,8 @@ export default function Token({ mint }: { mint: string }) {
               locks.{" "}
             </>
           ) : null}
-          Recipients can be different from token holders. Dates are UTC.
+          Recipients can be different from token holders. Dates and times are
+          UTC.
         </p>
         {locks.length ? (
           <>
@@ -692,7 +693,7 @@ export default function Token({ mint }: { mint: string }) {
                       </td>
                       <td data-label="Cliff date">
                         {lock.cliffTime > 0 && lock.cliffAmount > 0
-                          ? date(lock.cliffTime / DAY)
+                          ? timestamp(lock.cliffTime)
                           : "No cliff"}
                       </td>
                       <td data-label="Cliff tokens">
@@ -700,20 +701,20 @@ export default function Token({ mint }: { mint: string }) {
                       </td>
                       <td data-label="Next release">
                         {lock.nextRelease ? (
-                          <>
-                            {date(lock.nextRelease.time / DAY)}
+                          <span className="release-cell">
+                            {timestamp(lock.nextRelease.time)}
                             <small className="block muted">
                               <Value token={token}>
                                 {number(lock.nextRelease.amount)}
                               </Value>
                             </small>
-                          </>
+                          </span>
                         ) : (
                           "Not available"
                         )}
                       </td>
                       <td data-label="End date">
-                        {lock.end > 0 ? date(lock.end / DAY) : "Not available"}
+                        {lock.end > 0 ? timestamp(lock.end) : "Not available"}
                       </td>
                     </tr>
                   ))}

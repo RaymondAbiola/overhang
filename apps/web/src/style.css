@@ -3590,3 +3590,8 @@ thead th button span {
   font-size: 0.9375rem;
   line-height: 1.5;
 }
+
+/* a release time and its amount stay one stacked, right-aligned value */
+.release-cell {
+  text-align: right;
+}

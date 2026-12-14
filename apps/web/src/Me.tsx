@@ -20,7 +20,7 @@ import {
   Value,
   useSummary,
 } from "./components";
-import { date, explorerLink, isSolanaAddress, number, short } from "./lib";
+import { explorerLink, isSolanaAddress, number, short, timestamp } from "./lib";
 
 function isConnectable(
   wallet: Wallet,
@@ -335,7 +335,7 @@ export default function Me() {
                             <p className="muted">
                               {lock.nextRelease ? (
                                 <>
-                                  Next release {date(lock.nextRelease.time / 86400)} UTC
+                                  Next release {timestamp(lock.nextRelease.time)}{" "}
                                   ·{" "}
                                   <Value token={detail.token}>
                                     {number(lock.nextRelease.amount)}
@@ -346,7 +346,7 @@ export default function Me() {
                               ) : lock.cliffAmount > 0 &&
                               lock.cliffTime > summary.asOfUnix ? (
                                 <>
-                                  Next cliff {date(lock.cliffTime / 86400)} UTC
+                                  Next cliff {timestamp(lock.cliffTime)}{" "}
                                   ·{" "}
                                   <Value token={detail.token}>
                                     {number(lock.cliffAmount)}
@@ -356,7 +356,7 @@ export default function Me() {
                               ) : (
                                 <>
                                   No upcoming cliff in this lock. Schedule ends{" "}
-                                  {date(lock.end / 86400)} UTC.
+                                  {timestamp(lock.end)}.
                                 </>
                               )}
                             </p>
