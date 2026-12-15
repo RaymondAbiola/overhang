@@ -7,6 +7,7 @@ Overhang reads every Streamflow and Jupiter Lock account on Solana and shows whe
 [![CI](https://github.com/RaymondAbiola/overhang/actions/workflows/ci.yml/badge.svg)](https://github.com/RaymondAbiola/overhang/actions/workflows/ci.yml)
 
 - **Live site:** https://raymondabiola.github.io/overhang/ (rebuilt from chain and Coingecko about every 6 hours)
+- **Demo video (2:50):** https://youtu.be/7TuYKflveuU
 - **Track:** Long Tail hackathon (Coingecko API x Superteam), Analytics, Data & Media
 - **New project:** all code here was written from 10 December 2026, inside the hackathon window.
 
@@ -84,7 +85,7 @@ So the research covers big tokens, the calendars cover big tokens, and almost no
 | **Coingecko data at work:** the data drives the product, and it's used well | Every dollar figure, ratio and flag, the study's price history and the SOL benchmark. An unlock becomes days of on-chain volume and share of liquidity, not only tokens or dollars. See [How the Coingecko API is used](#how-the-coingecko-api-is-used). |
 | **Execution:** it works end to end, and a judge can run it from the README | Live site refreshed about every 6 hours; runs from a fresh clone with no key in about 30 seconds (measured with an empty package cache); 253 tests in CI. See [Quick start](#quick-start). |
 | **Solana integration:** meaningful use of Solana | The data source is the chain itself: every Streamflow and Jupiter Lock account, decoded by our own code; wallet connect for My unlocks. See [How Solana is used](#how-solana-is-used). |
-| **Design and demo:** clear UX and a clear 3-minute story | Editorial layout built for non-specialists, readable on a 360px phone; every state designed (loading, empty, error, stale, flagged); Lighthouse accessibility 100 on all five pages (measured 12 Dec 2026). See the [screenshots](#pages). |
+| **Design and demo:** clear UX and a clear 3-minute story | Editorial layout built for non-specialists, readable on a 360px phone; every state designed (loading, empty, error, stale, flagged); Lighthouse accessibility 100 on all five pages (measured 12 Dec 2026). Watch the [2:50 demo](https://youtu.be/7TuYKflveuU) or see the [screenshots](#pages). |
 
 **The track's lens: is the insight original and accurate, and would people share it?**
 
