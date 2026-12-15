@@ -64,7 +64,7 @@ So the research covers big tokens, the calendars cover big tokens, and almost no
 | Page | What it answers |
 | --- | --- |
 | [Unlocks](https://raymondabiola.github.io/overhang/) | Which tokens release supply soon, and how heavy is it for their market? Opens with the heaviest cliff of the next 30 days, then a day-by-day release timeline you can inspect, and a table you can rank by dollar size, by pressure or by next cliff. |
-| [Token](https://raymondabiola.github.io/overhang/#/token/LRxbtkvPfpctgR6MS52MAwtobrCCY9KiJgKMmpPpump) | The next meaningful release and its scale against volume and liquidity, a 30, 90 or 365-day release chart built from every indexed lock, up to 250 of the largest remaining locks with links to Streamflow, Jupiter Lock and Solana Explorer, and a calendar file for the next cliff. |
+| [Token](https://raymondabiola.github.io/overhang/#/token/LRxbtkvPfpctgR6MS52MAwtobrCCY9KiJgKMmpPpump) | The next meaningful release and its scale against volume and liquidity, a 30, 90 or 365-day release chart built from every indexed lock, up to 250 of the largest remaining locks with links to Streamflow, Jupiter Lock and Solana Explorer, a calendar file for the next cliff, and any live perpetual futures markets with links to trade or hedge. |
 | [Study](https://raymondabiola.github.io/overhang/#/study) | What happened to prices around past unlocks, with method, intervals, skips and downloads. |
 | [My unlocks](https://raymondabiola.github.io/overhang/#/me) | Connect a Solana wallet (read only, no signature) or paste any address to see the locks it receives. |
 | [Method](https://raymondabiola.github.io/overhang/#/method) | Sources, thresholds, exclusions and limits. |
@@ -82,8 +82,8 @@ So the research covers big tokens, the calendars cover big tokens, and almost no
 | Judging criterion | Where to see it |
 | --- | --- |
 | **Usefulness:** a real problem for a specific user; would someone use it next week? | A holder of a small Solana token, or of a wallet with locks, sees what unlocks next week and how heavy it is for that market: the home calendar, each token page and [My unlocks](https://raymondabiola.github.io/overhang/#/me). |
-| **Coingecko data at work:** the data drives the product, and it's used well | Every dollar figure, ratio and flag, the study's price history and the SOL benchmark. An unlock becomes days of on-chain volume and share of liquidity, not only tokens or dollars. See [How the Coingecko API is used](#how-the-coingecko-api-is-used). |
-| **Execution:** it works end to end, and a judge can run it from the README | Live site refreshed about every 6 hours; runs from a fresh clone with no key in about 30 seconds (measured with an empty package cache); 253 tests in CI. See [Quick start](#quick-start). |
+| **Coingecko data at work:** the data drives the product, and it's used well | Every dollar figure, ratio and flag, the study's price history, the SOL benchmark, and the perpetual futures markets on each token page. An unlock becomes days of on-chain volume and share of liquidity, not only tokens or dollars. See [How the Coingecko API is used](#how-the-coingecko-api-is-used). |
+| **Execution:** it works end to end, and a judge can run it from the README | Live site refreshed about every 6 hours; runs from a fresh clone with no key in about 30 seconds (measured with an empty package cache); 258 tests in CI. See [Quick start](#quick-start). |
 | **Solana integration:** meaningful use of Solana | The data source is the chain itself: every Streamflow and Jupiter Lock account, decoded by our own code; wallet connect for My unlocks. See [How Solana is used](#how-solana-is-used). |
 | **Design and demo:** clear UX and a clear 3-minute story | Editorial layout built for non-specialists, readable on a 360px phone; every state designed (loading, empty, error, stale, flagged); Lighthouse accessibility 100 on all five pages (measured 12 Dec 2026). Watch the [2:50 demo](https://youtu.be/7TuYKflveuU) or see the [screenshots](#pages). |
 
@@ -102,6 +102,7 @@ All calls go through the official [`@coingecko/coingecko-typescript`](https://ww
 | `onchain/networks/solana/tokens/multi/{addresses}` | Price, 24h on-chain volume, liquidity across Solana pools, FDV and supply for about 19,000 locked tokens, 30 per call. With `include_inactive_source` for the study, so tokens whose pools died are not silently dropped. |
 | `onchain/networks/solana/tokens/{address}/ohlcv/day` | Daily price history around past unlocks. The endpoint returns about six months per call, so the client pages backwards. |
 | `coins/solana/market_chart/range` | SOL's daily price, the benchmark every return is measured against. |
+| `derivatives/exchanges` and `derivatives/exchanges/{id}` | Every perpetual futures market Coingecko tracks, about 30,000 on about 100 exchanges, each with its coin ID, open interest and a link to the market. Matched to tokens by Coingecko coin ID only, never by symbol. |
 | `coins/markets?category=...` | Coingecko's own category lists (stablecoins, liquid staking tokens, wrapped and bridged tokens) to exclude locks that are payments rather than new supply. |
 
 Data is attributed next to every place it appears, following the [attribution guide](https://brand.coingecko.com/resources/attribution-guide).
@@ -189,7 +190,7 @@ Price history requests end at the last full UTC day, so a repeat run on the same
 ## Tests
 
 ```bash
-pnpm check   # typecheck, lint and 253 tests across core, indexer and web
+pnpm check   # typecheck, lint and 258 tests across core, indexer and web
 ```
 
 CI runs the same on every push.

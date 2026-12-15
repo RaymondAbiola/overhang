@@ -441,6 +441,64 @@ function ReleaseChart({ detail }: { detail: TokenDetail }) {
   );
 }
 
+// Perpetual futures for the token: a place to hedge before an unlock, or to short into one.
+// Older snapshots carry no perp field, and a token without a Coingecko coin ID cannot be
+// matched, so neither shows anything here.
+function PerpMarkets({ token }: { token: TokenDetail["token"] }) {
+  if (token.perps === undefined || !token.coingeckoCoinId) return null;
+  const perps = token.perps;
+  return (
+    <section className="perp-markets" aria-labelledby="perp-markets-heading">
+      <p className="eyebrow" id="perp-markets-heading">
+        Perpetual futures
+      </p>
+      {perps ? (
+        <>
+          <p>
+            {number(perps.markets)} live perpetual{" "}
+            {perps.markets === 1 ? "market" : "markets"} on{" "}
+            {number(perps.exchanges)}{" "}
+            {perps.exchanges === 1 ? "exchange" : "exchanges"}, with{" "}
+            {money(perps.openInterestUsd)} open interest and{" "}
+            {money(perps.volume24hUsd)} traded in 24 hours. Holders can hedge
+            an unlock there, and traders can short into one.
+          </p>
+          <ul>
+            {perps.top.map((m) => (
+              <li key={`${m.exchange}:${m.symbol}`}>
+                {m.url ? (
+                  <a href={m.url} target="_blank" rel="noreferrer">
+                    {m.exchange} · {m.symbol} <Arrow diagonal />
+                  </a>
+                ) : (
+                  <span>
+                    {m.exchange} · {m.symbol}
+                  </span>
+                )}{" "}
+                {m.openInterestUsd ? (
+                  <span className="muted">
+                    {money(m.openInterestUsd)} open interest
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <p className="muted">
+            Matched by Coingecko coin ID; only markets that traded in the last 2
+            days. Links open each exchange&rsquo;s market page.
+          </p>
+          <Attribution />
+        </>
+      ) : (
+        <p>
+          No live perpetual futures market for this token in Coingecko&rsquo;s
+          derivatives data.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default function Token({ mint }: { mint: string }) {
   const summary = useSummary();
   const valid = isSolanaAddress(mint);
@@ -576,6 +634,7 @@ export default function Token({ mint }: { mint: string }) {
         )}
       <PressureKey />
       <Attribution />
+      <PerpMarkets token={token} />
       <section className="section-spaced">
         <ReleaseTakeaway detail={detail} />
         <SectionHeading eyebrow="The schedule" title="Supply over time">

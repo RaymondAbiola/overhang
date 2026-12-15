@@ -203,6 +203,12 @@ function OpeningRelease({
               Locked by the wallets that receive it.
             </p>
           )}
+          {cliff.token.perps && (
+            <p className="opening-release-self-locks">
+              Perpetual futures trade on {number(cliff.token.perps.markets)}{" "}
+              {cliff.token.perps.markets === 1 ? "market" : "markets"}.
+            </p>
+          )}
           <div className="opening-release-footer">
             <Attribution />
             <ViewLink href={tokenHref(cliff.token.mint)}>

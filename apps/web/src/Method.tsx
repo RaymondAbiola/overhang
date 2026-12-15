@@ -74,6 +74,13 @@ export default function Method() {
               no assumption that all released tokens could be sold at that
               price.
             </p>
+            <p>
+              Perpetual futures come from Coingecko&rsquo;s derivatives data,
+              matched to a token only through its Coingecko coin ID, never by
+              ticker symbol, because small tokens often share symbols. Only
+              markets that traded in the last two days with real volume count.
+              A token without a Coingecko coin ID shows no perp data at all.
+            </p>
             <Attribution />
           </section>
           <section id="pressure">

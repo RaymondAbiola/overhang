@@ -3595,3 +3595,19 @@ thead th button span {
 .release-cell {
   text-align: right;
 }
+
+/* perpetual futures on a token page: a short list of the deepest markets */
+.perp-markets {
+  margin-top: 40px;
+  max-width: 760px;
+}
+.perp-markets ul {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+.perp-markets li {
+  overflow-wrap: anywhere;
+}
