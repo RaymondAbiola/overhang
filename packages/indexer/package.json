@@ -8,7 +8,8 @@
     "test": "vitest run --passWithNoTests",
     "scan": "tsx --env-file-if-exists=../../.env src/cli-scan.ts",
     "build-snapshot": "tsx --env-file-if-exists=../../.env src/cli-build.ts",
-    "sample": "tsx src/cli-sample.ts"
+    "sample": "tsx src/cli-sample.ts",
+    "verify-cliffs": "tsx --env-file-if-exists=../../.env src/cli-verify-cliffs.ts"
   },
   "dependencies": {
     "@coingecko/coingecko-typescript": "9.1.0",
