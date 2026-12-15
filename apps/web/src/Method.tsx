@@ -183,9 +183,9 @@ export default function Method() {
               the full schedule is calculated from all decoded locks.
             </p>
             <p>
-              The automation is scheduled every six hours, at 00:23, 06:23,
-              12:23 and 18:23 UTC. GitHub can delay or skip scheduled runs, and a
-              run can fail. Always check the
+              The automation checks every hour and rebuilds once the snapshot
+              is more than five hours old, so it refreshes about every six hours.
+              GitHub can delay or skip scheduled runs, and a run can fail. Always check the
               snapshot timestamp. A notice appears when data is more than 36
               hours old.
             </p>
