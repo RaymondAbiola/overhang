@@ -2,13 +2,13 @@
 
 Overhang computes when each lock releases and how much, from the lock contracts' own data. This page checks those numbers against something we did not compute: the transactions in which recipients actually received their tokens.
 
-**Method.** For every lock in the committed sample (`data/sample`) whose cliff passed in the 60 days before the snapshot, largest first and at most two per token, the script reads the lock account's transactions from a Solana RPC, oldest first, and finds the first one in which the recipient's balance of that token went up. It compares that receipt with our computed cliff time and amount. Dust cliffs under one token are skipped. No API key is needed.
+**Method.** The committed sample (`data/sample`) has 58 locks whose cliff passed in the 60 days before the snapshot, on 9 tokens (dust cliffs under one token skipped). The script takes the two largest per token, 13 locks covering all 9 tokens, reads each lock account's transactions from a Solana RPC, oldest first, and finds the first one in which the recipient's balance of that token went up. It compares that receipt with our computed cliff time and amount. No API key is needed.
 
-**Reproduce:** `pnpm --filter @overhang/indexer verify-cliffs` ([`packages/indexer/src/cli-verify-cliffs.ts`](../packages/indexer/src/cli-verify-cliffs.ts)). Run on 15 December 2026.
+**Reproduce:** `pnpm --filter @overhang/indexer verify-cliffs ../../data/sample 13` ([`packages/indexer/src/cli-verify-cliffs.ts`](../packages/indexer/src/cli-verify-cliffs.ts)). Run on 15 December 2026.
 
 **What a contradiction would look like:** a recipient receiving tokens before the computed cliff time.
 
-Snapshot 2026-12-14 11:45 UTC, 13 locks with a cliff in the 60 days before it.
+Snapshot 2026-12-14 11:45 UTC: 13 locks, the two largest per token, out of 58 with a cliff in the 60 days before it.
 
 | Token | Lock | Our cliff (UTC) | Our cliff amount | First receipt on chain (UTC) | Amount received | Result | Transaction |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -26,7 +26,7 @@ Snapshot 2026-12-14 11:45 UTC, 13 locks with a cliff in the 60 days before it.
 | NNBT | [FrKm…W7JD](https://lock.jup.ag/escrow/FrKmFQGtCzV8RtWjhqga7XGVQgVsdGGBUYGw5cWDW7JD) | 2026-11-29 12:00 | 39 | 2026-11-29 12:11 | 39 | exact, 11 min after | [22GzZicE…](https://solscan.io/tx/22GzZicEP1B9rXjner56MrSvcHBqT1VroGQ2GYRqKFPf6JUsHHcXm5RzY7kTn57v5Zgfke4uQnZvkoiHamJbk3bT) |
 | NNBT | [ANeL…g6BL](https://lock.jup.ag/escrow/ANeL7qejsQFJXhZY6WADC3EfuxJuTzkGSNqSg4T3g6BL) | 2026-12-02 02:00 | 33 | 2026-12-02 13:38 | 33 | exact, 699 min after | [5wxtjaX9…](https://solscan.io/tx/5wxtjaX9tyJbMNXLrPyCFquPtk6h7gPW1nFrpDJniGzFtxGhzSNWLdwXBVAsQuQcwZK5ZERz6tdxXG4zPBVmqL5o) |
 
-Of 13 locks: 10 exact (the computed amount, at or after the computed time), 1 partial withdrawals after the cliff, 0 larger first withdrawals, 2 not claimed yet. Receipts before the computed cliff: 0.
+Of 13 locks: 10 exact (the computed amount, at or after the computed time), 1 partial withdrawal after the cliff, 0 larger first withdrawals, 2 not claimed yet. Receipts before the computed cliff: 0.
 
 **Reading the results.**
 

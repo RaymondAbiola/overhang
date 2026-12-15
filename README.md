@@ -16,7 +16,7 @@ Free, with no account. Connecting a wallet is optional and read-only; Overhang n
 
 [![CI](https://github.com/RaymondAbiola/overhang/actions/workflows/ci.yml/badge.svg)](https://github.com/RaymondAbiola/overhang/actions/workflows/ci.yml)
 
-- **Refresh:** the live site rebuilds from chain and Coingecko about every 6 hours.
+- **Refresh:** a scheduled GitHub Action checks every hour and rebuilds from chain and Coingecko once the live data is more than 5 hours old. GitHub often delays or skips scheduled runs, so every page shows the time of its snapshot.
 - **Track:** Long Tail hackathon (Coingecko API x Superteam), Analytics, Data & Media
 - **New project:** all code here was written from 10 December 2026, inside the hackathon window.
 
@@ -93,7 +93,7 @@ So the research covers big tokens, the calendars cover big tokens, and almost no
 | --- | --- |
 | **Usefulness:** a real problem for a specific user; would someone use it next week? | A holder of a small Solana token, or of a wallet with locks, sees what unlocks next week and how heavy it is for that market: the home calendar, each token page and [My unlocks](https://raymondabiola.github.io/overhang/#/me). |
 | **Coingecko data at work:** the data drives the product, and it's used well | Every dollar figure, ratio and flag, the study's price history, the SOL benchmark, and the perpetual futures markets on each token page. An unlock becomes days of on-chain volume and share of liquidity, not only tokens or dollars. See [How the Coingecko API is used](#how-the-coingecko-api-is-used). |
-| **Execution:** it works end to end, and a judge can run it from the README | Live site refreshed about every 6 hours; runs from a fresh clone with no key in about 30 seconds (measured with an empty package cache); 258 tests in CI. See [Quick start](#quick-start). |
+| **Execution:** it works end to end, and a judge can run it from the README | Live site rebuilt by a scheduled GitHub Action, with the snapshot time on every page; runs from a fresh clone with no key in about 30 seconds (measured with an empty package cache); 258 tests in CI. See [Quick start](#quick-start). |
 | **Solana integration:** meaningful use of Solana | The data source is the chain itself: every Streamflow and Jupiter Lock account, decoded by our own code; wallet connect for My unlocks. See [How Solana is used](#how-solana-is-used). |
 | **Design and demo:** clear UX and a clear 3-minute story | Editorial layout built for non-specialists, readable on a 360px phone; every state designed (loading, empty, error, stale, flagged); Lighthouse accessibility 100 on all five pages (measured 15 Dec 2026). Watch the [2:50 demo](https://youtu.be/7TuYKflveuU) or see the [screenshots](#pages). |
 
@@ -128,7 +128,7 @@ Data is attributed next to every place it appears, following the [attribution gu
 
 | Check | Result | Where |
 | --- | --- | --- |
-| Computed cliffs against what happened on chain | For 13 recent cliffs, the recipient's actual receipt transactions: 10 received exactly the computed amount (7 in the same minute as the computed cliff), 1 withdrew it in parts that add up to our numbers, 2 have not claimed yet, and **none received tokens before the computed cliff time** | [`docs/onchain-check.md`](docs/onchain-check.md), with every transaction linked |
+| Computed cliffs against what happened on chain | For 13 recent cliffs (the two largest on each of the 9 tokens with a cliff in the 60 days before the snapshot), the recipient's actual receipt transactions: 10 received exactly the computed amount (7 in the same minute as the computed cliff), 1 withdrew it in parts that add up to our numbers, 2 have not claimed yet, and **none received tokens before the computed cliff time** | [`docs/onchain-check.md`](docs/onchain-check.md), with every transaction linked |
 | Streamflow decoder against Streamflow's own SDK (`@streamflow/stream` 13.5.0) | Same fields and same unlocked amount at 13 to 17 probe times on all 42 recorded mainnet accounts, including 8 with rate changes and 4 closed | [`packages/core/test/streamflow.test.ts`](packages/core/test/streamflow.test.ts) |
 | Jupiter Lock decoder against Anchor's Borsh coder | Same fields on all 43 recorded mainnet escrows | [`packages/core/test/jupiterLock.test.ts`](packages/core/test/jupiterLock.test.ts) |
 | Jupiter Lock decoder against Jupiter's own app | The escrow page on lock.jup.ag shows the same token, amount, creator, recipient and cliff date we decoded | Checked by hand, 10 Dec 2026 |
@@ -166,7 +166,7 @@ flowchart LR
   CG4 --> IDX
   CG5 --> IDX
   SNAP --> WEB[static site on GitHub Pages]
-  GHA[GitHub Actions every 6 hours] --> IDX
+  GHA[GitHub Actions, hourly check] --> IDX
 ```
 
 | Folder | What lives there |
@@ -186,7 +186,7 @@ pnpm install
 pnpm --filter @overhang/web dev
 ```
 
-Open http://localhost:5173/overhang/. With no local snapshot, the site serves the dated real sample in `data/sample`.
+Open http://localhost:5173/overhang/. With no local snapshot, the site serves the dated real sample in `data/sample`. The sample predates the perpetual futures markets, so those appear only on the live site or in a snapshot you build.
 
 To rebuild a live snapshot you need a Coingecko API key (a Pro or Analyst key gives full history):
 

@@ -54,7 +54,7 @@ const received = (tx: Tx, mint: string, owner: string) => {
 const utc = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ");
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
 
-console.log(`Snapshot ${utc(summary.asOfUnix)} UTC, ${picked.length} locks with a cliff in the 60 days before it.\n`);
+console.log(`Snapshot ${utc(summary.asOfUnix)} UTC: ${picked.length} locks, the two largest per token, out of ${candidates.length} with a cliff in the 60 days before it.\n`);
 console.log("| Token | Lock | Our cliff (UTC) | Our cliff amount | First receipt on chain (UTC) | Amount received | Result | Transaction |");
 console.log("| --- | --- | --- | --- | --- | --- | --- | --- |");
 const tally = { exact: 0, partial: 0, more: 0, early: 0, unclaimed: 0 };
@@ -93,5 +93,5 @@ for (const c of picked) {
   console.log(`| ${row.join(" | ")} |`);
 }
 console.log(
-  `\nOf ${picked.length} locks: ${tally.exact} exact (the computed amount, at or after the computed time), ${tally.partial} partial withdrawals after the cliff, ${tally.more} larger first withdrawals, ${tally.unclaimed} not claimed yet. Receipts before the computed cliff: ${tally.early}.`,
+  `\nOf ${picked.length} locks: ${tally.exact} exact (the computed amount, at or after the computed time), ${tally.partial} partial withdrawal${tally.partial === 1 ? "" : "s"} after the cliff, ${tally.more} larger first withdrawal${tally.more === 1 ? "" : "s"}, ${tally.unclaimed} not claimed yet. Receipts before the computed cliff: ${tally.early}.`,
 );
