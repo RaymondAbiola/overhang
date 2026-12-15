@@ -57,7 +57,7 @@ So the research covers big tokens, the calendars cover big tokens, and almost no
 
 1. **Reads every lock on chain.** It scans the Streamflow and Jupiter Lock programs with `getProgramAccounts`, decodes each account itself and computes exactly when each lock releases, to the second, using each program's own release rule.
 2. **Prices it with the Coingecko API.** For each token: price, 24-hour on-chain volume, liquidity across its Solana pools, supply. It turns each unlock into dollars, days of on-chain trading volume and share of pool liquidity, and flags any number that should not be trusted (no price, thin market, stale price, a "paper" price no one could sell at).
-3. **Publishes it as the pages below,** each with a link that restores its exact view and a downloadable 1200×630 image of its finding.
+3. **Publishes it as the pages below,** each with a link that restores its exact view. The heaviest cliff, each token's next release and the study result can also be downloaded as a 1200×630 image.
 
 ### Pages
 
@@ -85,13 +85,13 @@ So the research covers big tokens, the calendars cover big tokens, and almost no
 | **Coingecko data at work:** the data drives the product, and it's used well | Every dollar figure, ratio and flag, the study's price history, the SOL benchmark, and the perpetual futures markets on each token page. An unlock becomes days of on-chain volume and share of liquidity, not only tokens or dollars. See [How the Coingecko API is used](#how-the-coingecko-api-is-used). |
 | **Execution:** it works end to end, and a judge can run it from the README | Live site refreshed about every 6 hours; runs from a fresh clone with no key in about 30 seconds (measured with an empty package cache); 258 tests in CI. See [Quick start](#quick-start). |
 | **Solana integration:** meaningful use of Solana | The data source is the chain itself: every Streamflow and Jupiter Lock account, decoded by our own code; wallet connect for My unlocks. See [How Solana is used](#how-solana-is-used). |
-| **Design and demo:** clear UX and a clear 3-minute story | Editorial layout built for non-specialists, readable on a 360px phone; every state designed (loading, empty, error, stale, flagged); Lighthouse accessibility 100 on all five pages (measured 12 Dec 2026). Watch the [2:50 demo](https://youtu.be/7TuYKflveuU) or see the [screenshots](#pages). |
+| **Design and demo:** clear UX and a clear 3-minute story | Editorial layout built for non-specialists, readable on a 360px phone; every state designed (loading, empty, error, stale, flagged); Lighthouse accessibility 100 on all five pages (measured 15 Dec 2026). Watch the [2:50 demo](https://youtu.be/7TuYKflveuU) or see the [screenshots](#pages). |
 
 **The track's lens: is the insight original and accurate, and would people share it?**
 
 - **Original:** each lock program's own app shows its own locks, and the big calendars cover the big tokens; we found nothing that reads every lock across both programs and ranks them by market impact. The study result is our own measurement.
 - **Accurate:** decoders are cross-checked against the protocols' own code on real mainnet accounts ([see the checks](#why-the-numbers-can-be-trusted)), unreliable prices are flagged instead of headlined, and every study number has its interval and sample size.
-- **Shareable:** links that restore any view, downloadable images of each finding with its date, uncertainty and attribution, a calendar file per token, and the full event data for download.
+- **Shareable:** links that restore any view, downloadable images of the key findings with their date, uncertainty and attribution, a calendar file per token, and the full event data for download.
 
 ## How the Coingecko API is used
 
@@ -144,6 +144,7 @@ flowchart LR
     CG2[token OHLCV]
     CG3[SOL price]
     CG4[categories]
+    CG5[derivatives]
   end
   SF -- getProgramAccounts --> IDX
   JL -- getProgramAccounts --> IDX
@@ -152,6 +153,7 @@ flowchart LR
   CG2 --> IDX
   CG3 --> IDX
   CG4 --> IDX
+  CG5 --> IDX
   SNAP --> WEB[static site on GitHub Pages]
   GHA[GitHub Actions every 6 hours] --> IDX
 ```
