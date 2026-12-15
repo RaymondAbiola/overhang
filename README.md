@@ -16,8 +16,7 @@ Free, with no account. Connecting a wallet is optional and read-only; Overhang n
 
 [![CI](https://github.com/RaymondAbiola/overhang/actions/workflows/ci.yml/badge.svg)](https://github.com/RaymondAbiola/overhang/actions/workflows/ci.yml)
 
-- **Live site:** https://raymondabiola.github.io/overhang/ (rebuilt from chain and Coingecko about every 6 hours)
-- **Demo video (2:50):** https://youtu.be/7TuYKflveuU
+- **Refresh:** the live site rebuilds from chain and Coingecko about every 6 hours.
 - **Track:** Long Tail hackathon (Coingecko API x Superteam), Analytics, Data & Media
 - **New project:** all code here was written from 10 December 2026, inside the hackathon window.
 
