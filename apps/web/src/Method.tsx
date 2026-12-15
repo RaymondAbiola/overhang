@@ -191,7 +191,7 @@ export default function Method() {
             </p>
             <p>
               The automation checks every hour and rebuilds once the snapshot
-              is more than five hours old, so it refreshes about every six hours.
+              is more than five hours old.
               GitHub can delay or skip scheduled runs, and a run can fail. Always check the
               snapshot timestamp. A notice appears when data is more than 36
               hours old.

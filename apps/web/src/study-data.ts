@@ -35,7 +35,7 @@ export function isClear(gap: Gap): boolean {
 // The lead does not depend on the results: the window after the cliff, falling
 // back to before, then the whole window, only when it has no usable result.
 // Picking whichever window looks clear would find "clear" results by chance more
-// often than the 95% interval allows, on a site that rebuilds every six hours.
+// often than the 95% interval allows, on a site that rebuilds itself many times.
 export function leadingWindow(study: StudyResult): {
   key: WindowKey;
   clear: boolean;
