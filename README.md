@@ -6,7 +6,7 @@ Overhang reads every Streamflow and Jupiter Lock account on Solana and shows whe
 
 [Live site](https://raymondabiola.github.io/overhang/) · [Demo video, 2:50](https://youtu.be/7TuYKflveuU) · [On X](https://x.com/raymondintell/status/2132701740751339829) · [Method](https://raymondabiola.github.io/overhang/#/method) · [Data (JSON)](https://raymondabiola.github.io/overhang/data/summary.json)
 
-**Who it's for**
+### Who it's for
 
 - **Holders of small Solana tokens** who want to know what unlocks next, and whether it is big for that market.
 - **Traders** sizing up supply pressure, with the perpetual futures markets where a token can be hedged or shorted.
