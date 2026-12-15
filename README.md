@@ -4,6 +4,16 @@
 
 Overhang reads every Streamflow and Jupiter Lock account on Solana and shows when supply unlocks for nearly 20,000 tokens, most of them small, and how big each release is next to the token's on-chain volume and pool liquidity. Tokens with reliable market data get a full calendar entry, and a study of past unlocks asks whether unlocks move prices.
 
+[Live site](https://raymondabiola.github.io/overhang/) · [Demo video, 2:50](https://youtu.be/7TuYKflveuU) · [On X](https://x.com/raymondintell/status/2132701740751339829) · [Method](https://raymondabiola.github.io/overhang/#/method) · [Data (JSON)](https://raymondabiola.github.io/overhang/data/summary.json)
+
+**Who it's for**
+
+- **Holders of small Solana tokens** who want to know what unlocks next, and whether it is big for that market.
+- **Traders** sizing up supply pressure, with the perpetual futures markets where a token can be hedged or shorted.
+- **Researchers and journalists** who want the open data and a careful study of what unlocks do to prices.
+
+Free, with no account. Connecting a wallet is optional and read-only; Overhang never asks to sign anything. Not financial advice.
+
 [![CI](https://github.com/RaymondAbiola/overhang/actions/workflows/ci.yml/badge.svg)](https://github.com/RaymondAbiola/overhang/actions/workflows/ci.yml)
 
 - **Live site:** https://raymondabiola.github.io/overhang/ (rebuilt from chain and Coingecko about every 6 hours)
@@ -16,7 +26,8 @@ Overhang reads every Streamflow and Jupiter Lock account on Solana and shows whe
 1. Open the [home page](https://raymondabiola.github.io/overhang/): it opens on the heaviest cliff of the next 30 days. On 14 December that was Stairway to gold (GOLD), 89% of its supply on 31 December.
 2. Open [GOLD's token page](https://raymondabiola.github.io/overhang/#/token/LRxbtkvPfpctgR6MS52MAwtobrCCY9KiJgKMmpPpump): that release next to its on-chain volume and pool liquidity, the year's release chart, and each lock with a link to its account on chain.
 3. Open the [study](https://raymondabiola.github.io/overhang/#/study): the result after past cliffs, its interval, and every skipped event with the reason.
-4. Download any finding as an image, or paste a wallet into [My unlocks](https://raymondabiola.github.io/overhang/#/me). To run it locally instead, see [Quick start](#quick-start).
+4. Open [Collector Crypt (CARDS)](https://raymondabiola.github.io/overhang/#/token/CARDSccUMFKoPRZxt5vt3ksUbxEFEcnZ3H2pd3dKxYjp), a heavy unlock: its page lists the perpetual futures markets where it trades, with links to hedge or short.
+5. Download a finding as an image, or paste a wallet into [My unlocks](https://raymondabiola.github.io/overhang/#/me). To run it locally instead, see [Quick start](#quick-start).
 
 ![Overhang home page: the unlock calendar and pressure table](docs/screenshots/home.png)
 
@@ -90,7 +101,7 @@ So the research covers big tokens, the calendars cover big tokens, and almost no
 **The track's lens: is the insight original and accurate, and would people share it?**
 
 - **Original:** each lock program's own app shows its own locks, and the big calendars cover the big tokens; we found nothing that reads every lock across both programs and ranks them by market impact. The study result is our own measurement.
-- **Accurate:** decoders are cross-checked against the protocols' own code on real mainnet accounts ([see the checks](#why-the-numbers-can-be-trusted)), unreliable prices are flagged instead of headlined, and every study number has its interval and sample size.
+- **Accurate:** computed cliffs match the transactions in which recipients actually received their tokens ([on-chain check](docs/onchain-check.md)), decoders are cross-checked against the protocols' own code on real mainnet accounts ([see the checks](#why-the-numbers-can-be-trusted)), unreliable prices are flagged instead of headlined, and every study number has its interval and sample size.
 - **Shareable:** links that restore any view, downloadable images of the key findings with their date, uncertainty and attribution, a calendar file per token, and the full event data for download.
 
 ## How the Coingecko API is used
@@ -118,6 +129,7 @@ Data is attributed next to every place it appears, following the [attribution gu
 
 | Check | Result | Where |
 | --- | --- | --- |
+| Computed cliffs against what happened on chain | For 13 recent cliffs, the recipient's actual receipt transactions: 10 received exactly the computed amount (7 in the same minute as the computed cliff), 1 withdrew it in parts that add up to our numbers, 2 have not claimed yet, and **none received tokens before the computed cliff time** | [`docs/onchain-check.md`](docs/onchain-check.md), with every transaction linked |
 | Streamflow decoder against Streamflow's own SDK (`@streamflow/stream` 13.5.0) | Same fields and same unlocked amount at 13 to 17 probe times on all 42 recorded mainnet accounts, including 8 with rate changes and 4 closed | [`packages/core/test/streamflow.test.ts`](packages/core/test/streamflow.test.ts) |
 | Jupiter Lock decoder against Anchor's Borsh coder | Same fields on all 43 recorded mainnet escrows | [`packages/core/test/jupiterLock.test.ts`](packages/core/test/jupiterLock.test.ts) |
 | Jupiter Lock decoder against Jupiter's own app | The escrow page on lock.jup.ag shows the same token, amount, creator, recipient and cliff date we decoded | Checked by hand, 10 Dec 2026 |
