@@ -92,6 +92,15 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=5120
         run: pnpm --filter @overhang/indexer build-snapshot ../../.data/snapshot
 
+      # price history requests end at the last full UTC day, so entries older than a
+      # day are never read again; dropping them keeps the cache small enough to save
+      # (the cache step fails with "Maximum call stack size exceeded" near 100k files)
+      - name: Prune stale cache entries
+        run: |
+          before=$(find .data/cache -type f | wc -l)
+          find .data/cache -type f -mmin +1560 -delete
+          echo "cache files: $before before, $(find .data/cache -type f | wc -l) after pruning"
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: snapshot
