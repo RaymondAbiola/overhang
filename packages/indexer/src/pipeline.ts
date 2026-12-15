@@ -6,6 +6,7 @@ import {
   EXCLUDED_CATEGORIES,
   JUPITER_LOCK_PROGRAM_ID,
   type CliffEvent,
+  type PerpSummary,
   type WindowReturns,
   type Lock,
   SECONDS_PER_DAY,
@@ -35,6 +36,7 @@ import {
   seedFrom,
   selectStudyEvents,
   summarize,
+  summarizePerps,
   windowReturns,
   withinTokenExcess,
   withinTokenGap,
@@ -134,6 +136,18 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
   const excludedIds = new Set<string>();
   for (const c of EXCLUDED_CATEGORIES) for (const id of await cg.categoryCoinIds(c)) excludedIds.add(id);
 
+  // perp markets are context, not core data: if Coingecko's derivatives data fails,
+  // the snapshot still builds and the field is left out, so no page claims a token
+  // has no perp market when the truth is that the data never arrived
+  let perps: Map<string, PerpSummary> | null = null;
+  try {
+    const { tickers, failed } = await cg.perpetualTickers();
+    if (tickers.length > 0) perps = summarizePerps(tickers, nowUnix);
+    log(`perps: ${tickers.length} markets, ${perps?.size ?? 0} coins with a live perpetual${failed ? `, ${failed} exchanges failed` : ""}`);
+  } catch (err) {
+    log(`perps: derivatives data unavailable: ${err instanceof Error ? err.message.slice(0, 120) : String(err)}`);
+  }
+
   const rows: TokenRow[] = [];
   let excluded = 0;
   let excludedPriced = 0;
@@ -167,6 +181,7 @@ export async function runPipeline(opts: PipelineOptions): Promise<SnapshotSummar
       next90d: ui(s.next90d, t.decimals),
       ...m,
       days: dayRows(s.days, t.decimals),
+      ...(perps ? { perps: t.coingeckoCoinId ? (perps.get(t.coingeckoCoinId) ?? null) : null } : {}),
     });
   }
   rows.sort((a, b) => Number(b.reliable) - Number(a.reliable) || (b.next30dUsd ?? -1) - (a.next30dUsd ?? -1));

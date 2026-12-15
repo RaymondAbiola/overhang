@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import Coingecko from "@coingecko/coingecko-typescript";
+import type { PerpTicker } from "@overhang/core";
 import { mapLimit } from "./pool.ts";
 
 const NETWORK = "solana";
@@ -215,6 +216,49 @@ export class CoingeckoData {
 
   // Daily USD price of a Coingecko coin, aggregated across markets. Points come at
   // 00:00 UTC, so the price at the midnight that starts day d+1 is used as day d's close.
+  // Every perpetual market Coingecko tracks: the exchange list, then each exchange's
+  // tickers, which carry the coin ID and a link to the exact market. Only the fields
+  // Overhang uses are cached. One exchange failing is skipped, not fatal.
+  async perpetualTickers(ttlMs = 6 * 3_600_000): Promise<{ tickers: PerpTicker[]; failed: number }> {
+    const exchanges: { id: string; name: string; perps: number }[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const rows = await this.cached(`deriv-exchanges:${page}`, ttlMs, () =>
+        this.client.derivatives.exchanges.get({ per_page: 250, page }),
+      );
+      for (const e of rows) exchanges.push({ id: e.id, name: e.name, perps: e.number_of_perpetual_pairs ?? 0 });
+      if (rows.length < 250) break;
+    }
+    let failed = 0;
+    const perExchange = await mapLimit(
+      exchanges.filter((e) => e.perps > 0),
+      4,
+      async (e) => {
+        try {
+          return await this.cached(`deriv-tickers:${e.id}`, ttlMs, async () => {
+            const res = await this.client.derivatives.exchanges.getID(e.id, { include_tickers: "unexpired" });
+            return (res.tickers ?? []).map(
+              (t): PerpTicker => ({
+                exchange: e.name,
+                symbol: t.symbol,
+                coinId: t.coin_id || null,
+                contractType: t.contract_type,
+                url: t.trade_url || null,
+                openInterestUsd: num(String(t.open_interest_usd ?? "")),
+                volume24hUsd: num(t.converted_volume?.usd),
+                lastTraded: typeof t.last_traded === "number" ? t.last_traded : null,
+                expiredAt: typeof t.expired_at === "number" ? t.expired_at : null,
+              }),
+            );
+          });
+        } catch {
+          failed++;
+          return [] as PerpTicker[];
+        }
+      },
+    );
+    return { tickers: perExchange.flat(), failed };
+  }
+
   async coinDailyCloses(coinId: string, from: number, to: number, ttlMs = 24 * 3_600_000): Promise<{ day: number; close: number }[]> {
     const res = await this.cached(`coin-range:${coinId}:${from}:${to}`, ttlMs, () =>
       this.client.coins.marketChart.getRange(coinId, { vs_currency: "usd", from: String(from), to: String(to), interval: "daily" }),

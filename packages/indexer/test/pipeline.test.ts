@@ -60,12 +60,14 @@ function fakeRpc(input: string | URL | Request, init?: RequestInit): Promise<Res
 // token left unpriced; history is flat so the study has prices to work with.
 const JSON_HEADERS = { headers: { "content-type": "application/json" } };
 
-function fakeCoingecko(unpriced: string) {
+function fakeCoingecko(unpriced: string, noDerivatives = false) {
+  const seen: string[] = [];
   return vi.fn<typeof fetch>(async (input) => {
     const url = new URL(String(input));
     const path = decodeURIComponent(url.pathname);
     if (path.includes("/tokens/multi/")) {
       const addrs = path.split("/tokens/multi/")[1]!.split(",");
+      seen.push(...addrs);
       return new Response(JSON.stringify({
         data: addrs.map((address) => ({
           id: address, type: "token", relationships: {},
@@ -73,7 +75,7 @@ function fakeCoingecko(unpriced: string) {
             address, name: `Token ${address.slice(0, 4)}`, symbol: address.slice(0, 4), decimals: 6,
             price_usd: address === unpriced ? null : "1", volume_usd: { h24: "500000" }, total_reserve_in_usd: "2000000",
             fdv_usd: "100000000", market_cap_usd: null, total_supply: "1", normalized_total_supply: "0.001",
-            coingecko_coin_id: null, image_url: null, last_trade_timestamp: new Date(Number(NOW) * 1000).toISOString(),
+            coingecko_coin_id: `coin-${address}`, image_url: null, last_trade_timestamp: new Date(Number(NOW) * 1000).toISOString(),
           },
         })),
       }), JSON_HEADERS);
@@ -84,6 +86,19 @@ function fakeCoingecko(unpriced: string) {
       return new Response(JSON.stringify({ data: { id: "o", type: "ohlcv", attributes: { ohlcv_list: list } }, meta: {} }), JSON_HEADERS);
     }
     if (path.endsWith("/coins/markets")) return new Response("[]", JSON_HEADERS);
+    if (path.endsWith("/derivatives/exchanges") && noDerivatives) return new Response("[]", JSON_HEADERS);
+    if (path.endsWith("/derivatives/exchanges")) {
+      return new Response(JSON.stringify([{ id: "ex1", name: "Test Futures", number_of_perpetual_pairs: 2, url: "https://ex.test" }]), JSON_HEADERS);
+    }
+    if (path.endsWith("/derivatives/exchanges/ex1")) {
+      const ticker = (address: string, over: object) => ({
+        symbol: "PERP-USDT", coin_id: `coin-${address}`, contract_type: "perpetual", trade_url: "https://ex.test/futures/PERP",
+        open_interest_usd: 1000, converted_volume: { usd: "500" }, last_traded: Number(NOW) - 60, expired_at: null, ...over,
+      });
+      // each token gets one live market and one that has not traded for a week, which must not count
+      const tickers = seen.flatMap((a) => [ticker(a, {}), ticker(a, { symbol: "OLD-USDT", last_traded: Number(NOW) - 7 * 86_400 })]);
+      return new Response(JSON.stringify({ name: "Test Futures", tickers }), JSON_HEADERS);
+    }
     if (path.endsWith("/coins/solana/market_chart/range")) {
       const from = Number(url.searchParams.get("from"));
       const to = Number(url.searchParams.get("to"));
@@ -124,6 +139,12 @@ describe("runPipeline on recorded mainnet accounts", () => {
     expect(tokens.every((t) => t.reliable && t.flags.length === 0)).toBe(true);
     // the unpriced token is never listed, and coverage counts only tokens with a real price
     expect(search.some((s) => s.m === firstLiveMint)).toBe(false);
+
+    // perp markets attach by coin ID: the live market counts, the idle one does not
+    expect(tokens.length).toBeGreaterThan(0);
+    for (const t of tokens) expect(t.perps).toMatchObject({ markets: 1, exchanges: 1, openInterestUsd: 1000, volume24hUsd: 500 });
+    const first = read<TokenDetail>(`token/${tokens[0]!.mint}.json`);
+    expect(first.token.perps!.top[0]).toMatchObject({ exchange: "Test Futures", url: "https://ex.test/futures/PERP" });
     expect(summary.coverage.tokensPriced).toBe(search.length);
 
     // every wallet with a live lock can be looked up: priced tokens in recipients/,
@@ -190,6 +211,19 @@ describe("runPipeline on recorded mainnet accounts", () => {
     await runPipeline({ rpcUrl: "http://rpc.test", cg, outDir: top, now: later, study: false });
     expect(readdirSync(top).sort()).toEqual([String(later), "notes.txt", "summary.json"]);
     expect(JSON.parse(readFileSync(join(top, String(later), "study.json"), "utf8"))).toEqual(study);
+  });
+});
+
+describe("runPipeline without derivatives data", () => {
+  it("leaves the perp field out instead of claiming no token has a perp market", async () => {
+    vi.stubGlobal("fetch", vi.fn(fakeRpc));
+    const firstLiveMint = bytesToBase58(Buffer.from(jl.accounts[0]!.data, "base64").subarray(40, 72));
+    const cg = new CoingeckoData({ apiKey: "k", tier: "pro", requestsPerMinute: 600_000, fetchImpl: fakeCoingecko(firstLiveMint, true) });
+    const top = mkdtempSync(join(tmpdir(), "overhang-noperps-"));
+    await runPipeline({ rpcUrl: "http://rpc.test", cg, outDir: top, now: NOW, study: false });
+    const tokens = JSON.parse(readFileSync(join(top, String(NOW), "tokens.json"), "utf8")) as TokenRow[];
+    expect(tokens.length).toBeGreaterThan(0);
+    expect(tokens.every((t) => !("perps" in t))).toBe(true);
   });
 });
 

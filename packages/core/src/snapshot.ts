@@ -1,5 +1,6 @@
 // The files the indexer writes and the website reads. Amounts are in whole
 // tokens (decimals applied) as numbers; raw base units stay in the indexer.
+import type { PerpSummary } from "./perps.ts";
 import type { Flag, Pressure } from "./metrics.ts";
 import type { LockSource } from "./schedule.ts";
 import type { Excess, Summary } from "./study.ts";
@@ -79,6 +80,9 @@ export interface TokenRow {
   flags: Flag[];
   reliable: boolean;
   days: DayRow[];
+  // perpetual futures markets matched by Coingecko coin ID; null when the token has
+  // no coin ID or no live market, absent in snapshots made before this field existed
+  perps?: PerpSummary | null;
 }
 
 export interface LockRow {
